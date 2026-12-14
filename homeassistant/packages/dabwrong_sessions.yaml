@@ -28,6 +28,8 @@
 #   - It ends when State has been Idle for 30 seconds, or when DabWrong has been
 #     unavailable for 15 minutes (unplugged). The end time is when that began.
 #   - Sessions shorter than a minute are dropped, so a stray warm reading isn't logged.
+#   - Demo mode runs are never logged. Turning Demo mode on during a real session
+#     ends and logs that session at that moment, before any simulated reading counts.
 
 # ---------- The session in progress ----------
 # Working values for the session that's running. The automations fill them in;
@@ -103,16 +105,25 @@ automation:
         to: unavailable
         for: "00:15:00"
         id: gone
+      - trigger: state
+        entity_id: switch.dabwrong_demo_mode
+        to: "on"
+        id: demo
     conditions: []
     actions:
       - choose:
-          # Leaves Idle with no session running: start one
+          # Leaves Idle with no session running: start one, unless it's a demo
           - conditions:
               - condition: trigger
                 id: hot
               - condition: state
                 entity_id: input_boolean.dabwrong_session_active
                 state: "off"
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: switch.dabwrong_demo_mode
+                    state: "on"
             sequence:
               - action: input_datetime.set_datetime
                 target:
@@ -182,12 +193,13 @@ automation:
                     {% set spent = [as_timestamp(trigger.to_state.last_changed) - entered, 0] | max %}
                     {{ (states('input_number.dabwrong_session_in_window') | float(0) + spent) | round(0) }}
 
-          # Back to Idle, or unplugged: end the session
+          # Back to Idle, unplugged, or Demo mode turned on: end the session
           - conditions:
               - condition: trigger
                 id:
                   - idle
                   - gone
+                  - demo
               - condition: state
                 entity_id: input_boolean.dabwrong_session_active
                 state: "on"
@@ -213,6 +225,11 @@ automation:
       - condition: state
         entity_id: input_boolean.dabwrong_session_active
         state: "on"
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: switch.dabwrong_demo_mode
+            state: "on"
       - condition: template
         value_template: >-
           {{ trigger.to_state.state | is_number and

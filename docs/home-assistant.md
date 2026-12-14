@@ -51,7 +51,7 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | Length | from the start until it cooled back below 60 °C |
 | Target | the target temperature when the session ended |
 
-A session ends when State has been Idle for 30 seconds, or when DabWrong has been unavailable for 15 minutes (unplugged mid-session). Sessions shorter than a minute are dropped, so a stray warm reading isn't logged. Home Assistant only sees sessions while DabWrong is connected to it; away from Wi-Fi the grid still works but nothing is logged.
+A session ends when State has been Idle for 30 seconds, or when DabWrong has been unavailable for 15 minutes (unplugged mid-session). Sessions shorter than a minute are dropped, so a stray warm reading isn't logged. Demo mode runs are never logged, and turning Demo mode on during a real session ends and logs that session at that moment. Home Assistant only sees sessions while DabWrong is connected to it; away from Wi-Fi the grid still works but nothing is logged.
 
 | Entity | What it shows |
 | --- | --- |

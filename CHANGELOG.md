@@ -13,6 +13,7 @@
 - Home Assistant dashboard (homeassistant/dashboard.yaml) with a preview image, built-in cards only.
 - Fixed the example card in docs/home-assistant.md: the state entity is sensor.dabwrong_state.
 - Session log in Home Assistant: a package (homeassistant/packages/dabwrong_sessions.yaml) that records each session's start, time to ready, peak temperature, time in the ready window and length from the entities the firmware already has. The dashboard has a new Sessions section with the last session, the ten most recent and a 30-day trend.
+- Session log skips Demo mode: simulated runs are no longer logged as sessions, and turning Demo mode on during a real session ends and logs that session first.
 
 ## 0.1 (2026-12-14)
 
