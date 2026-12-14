@@ -39,6 +39,22 @@ views:
           - type: heading
             heading: Banger
             icon: mdi:fire
+          # Only while Demo mode is on, so simulated readings never pass for real ones
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: switch.dabwrong_demo_mode
+                state: "on"
+            card:
+              type: tile
+              entity: switch.dabwrong_demo_mode
+              name: Demo mode, readings are simulated
+              icon: mdi:test-tube
+              color: cyan
+              features:
+                - type: toggle
+            grid_options:
+              columns: 12
           - type: gauge
             entity: sensor.dabwrong_surface_temperature
             name: Surface
@@ -159,6 +175,14 @@ views:
               - type: toggle
             grid_options:
               columns: 6
+          - type: tile
+            entity: switch.dabwrong_demo_mode
+            name: Demo mode
+            icon: mdi:test-tube
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
           - type: tile
             entity: button.dabwrong_test_alert
             name: Test alert

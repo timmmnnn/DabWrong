@@ -17,6 +17,7 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | LED alerts | on or off | on | the grid at all |
 | Buzzer | on or off | on | sound on the device, if a buzzer is fitted |
 | Test alert | button | | plays the ready alert to check the grid, buzzer and automation |
+| Demo mode | on or off | off, and off after every restart | plays a simulated session in place of the sensor; see [usage](usage.md#demo-mode) |
 
 ## Readouts
 
@@ -32,8 +33,10 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 
 | Event | When | Data |
 | --- | --- | --- |
-| `esphome.dab_ready` | the banger reaches the ready window in the chosen direction | `temperature` |
-| `esphome.dab_dunk` | the banger cools to the dunk temperature after a session, once | `temperature` |
+| `esphome.dab_ready` | the banger reaches the ready window in the chosen direction | `temperature`, `demo` |
+| `esphome.dab_dunk` | the banger cools to the dunk temperature after a session, once | `temperature`, `demo` |
+
+`demo` is `"true"` when the event came from [demo mode](usage.md#demo-mode), otherwise `"false"`. Add a condition on it to keep demo runs out of an automation.
 
 ## Phone alerts
 

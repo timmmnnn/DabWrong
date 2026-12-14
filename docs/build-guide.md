@@ -29,6 +29,8 @@ Follow [hardware/wiring.md](../hardware/wiring.md): Grove red to VIN, black to G
 
 The grid shows a dim centre dot when it's powered and idle.
 
+No sensor yet? Flash anyway and turn on [demo mode](usage.md#demo-mode) from Home Assistant to try the grid, alerts and dashboard. The log will say the MLX90614 wasn't found; that's expected until it's wired.
+
 ## 5. Add it to Home Assistant
 
 Home Assistant discovers the device as **DabWrong**. Accept it, enter the API key if asked, then:

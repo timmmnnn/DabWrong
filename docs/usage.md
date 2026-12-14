@@ -17,6 +17,7 @@
 | Flashing green | just became ready (the alert) |
 | Flashing cyan | dunk alarm: time to clean |
 | Top corners blinking purple | sensor body above 70 °C; move it further away or shade it |
+| Top centre LED blinking white every 2 seconds | Demo mode is on: the readings are simulated |
 
 ## The button
 
@@ -24,6 +25,28 @@ Press the whole face of the Atom Matrix.
 
 - **Short press:** stops the ready flash, the dunk flash and the buzzer.
 - **Hold about 1 second:** turns the buzzer on or off.
+
+## Demo mode
+
+Demo mode lets you try DabWrong before the sensor is fitted, or show someone how it works without a torch. Turn on **Demo mode** in Home Assistant (on the device page under Configuration, or in the dashboard's Settings). The device then plays a simulated session through the same logic as a real one, so the grid, the State, the ready and dunk alerts, the buzzer and the dashboard all behave as they would with a real banger.
+
+One cycle takes about 3 minutes and repeats until you turn it off:
+
+1. Heat-up from room temperature to well past the ready window (about 20 seconds): blue bar, a moment of green, then red.
+2. A few seconds at the peak, then cooling toward your target: red, amber, then the ready alert.
+3. 20 seconds holding in the ready window: solid green.
+4. Cooling back to room temperature (about 1.5 minutes): blue, the dunk alarm if it's on, then idle.
+5. 10 seconds idle, then the next cycle.
+
+The curve follows your Target temperature and Ready window, so change them while it runs to see the effect. Emissivity and Temperature offset don't apply to simulated readings, and Raw sensor reading isn't updated, so don't calibrate in demo mode.
+
+Demo readings are marked so they're never mistaken for real ones:
+
+- The top centre LED of the grid blinks white every 2 seconds. On the AtomS3 the line under the temperature reads "Demo target" in cyan.
+- The dashboard shows a "Demo mode, readings are simulated" banner.
+- The `esphome.dab_ready` and `esphome.dab_dunk` events carry `demo: "true"`, and the example phone alert adds "(demo)".
+
+Demo mode is always off after a restart. It needs no sensor; if one is fitted, its readings are ignored until you turn demo off. The simulated temperatures do go into Home Assistant's history like real ones.
 
 ## Care
 
