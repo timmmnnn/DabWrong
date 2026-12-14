@@ -1,4 +1,6 @@
 # DabWrong: phone alerts for the ready and dunk events.
+# For setup from the Home Assistant UI with phones, speakers and more, use the
+# DabWrong alerts blueprint instead: see docs/home-assistant.md#alerts.
 # Replace notify.mobile_app_your_phone with your own notify action, or use a speaker announcement.
 alias: DabWrong alerts
 triggers:

@@ -14,6 +14,7 @@
 - Fixed the example card in docs/home-assistant.md: the state entity is sensor.dabwrong_state.
 - Session log in Home Assistant: a package (homeassistant/packages/dabwrong_sessions.yaml) that records each session's start, time to ready, peak temperature, time in the ready window and length from the entities the firmware already has. The dashboard has a new Sessions section with the last session, the ten most recent and a 30-day trend.
 - Session log skips Demo mode: simulated runs are no longer logged as sessions, and turning Demo mode on during a real session ends and logs that session first.
+- Alerts blueprint for Home Assistant (homeassistant/blueprints/automation/dabwrong/dabwrong_alerts.yaml), added with one import button in docs/home-assistant.md: pick your DabWrong, then phones, other notify actions, speakers and any extra actions, set the messages, and choose whether demo mode alerts. Only the chosen DabWrong's events count. The plain YAML automation stays as an option.
 
 ## 0.1 (2026-12-14)
 
