@@ -1,0 +1,95 @@
+# Publishes the browser installer (web/) to GitHub Pages with the firmware from
+# the latest GitHub release. Runs after "Release firmware" finishes, when web/
+# changes on main, or by hand.
+#
+# It runs on main rather than on the release tag, because GitHub Pages only
+# deploys from the default branch unless you change its environment rules.
+# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
+name: Install page
+
+on:
+  workflow_run:
+    workflows: ["Release firmware"]
+    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the install page
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get the firmware from the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName) || {
+            echo "::error::No GitHub release yet. Publish a release (tag like v0.2.0) first."
+            exit 1
+          }
+          version=${tag#v}
+          mkdir -p _site/firmware
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern "dabwrong-${version}.factory.bin" --dir _site/firmware || {
+            echo "::error::Release $tag has no dabwrong-${version}.factory.bin yet. Wait for Release firmware to finish."
+            exit 1
+          }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Assemble the site
+        run: |
+          cp web/index.html _site/
+          cp brand/logo/dabwrong-logo.svg brand/logo/dabwrong-mark-180.png brand/logo/dabwrong-mark-32.png _site/
+          cp docs/images/social-preview.png _site/ 2>/dev/null || true
+          sed -i "s/__VERSION__/${VERSION}/g; s/__TAG__/${TAG}/g" _site/index.html
+          cat > _site/manifest.json <<MANIFEST
+          {
+            "name": "DabWrong",
+            "version": "${VERSION}",
+            "home_assistant_domain": "esphome",
+            "new_install_prompt_erase": true,
+            "builds": [
+              {
+                "chipFamily": "ESP32",
+                "parts": [{ "path": "firmware/dabwrong-${VERSION}.factory.bin", "offset": 0 }]
+              }
+            ]
+          }
+          MANIFEST
+          python3 -m json.tool _site/manifest.json > /dev/null
+          find _site -type f >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,5 +1,7 @@
 # Compiles the ESPHome firmware on every push and pull request, so a change
 # that breaks the build shows up before anyone flashes it.
+# It builds both configs: dabwrong.yaml (your own secrets) and dabwrong-web.yaml
+# (the shared build the browser installer uses).
 # It uses dummy secrets made on the fly: no real Wi-Fi or API values are needed or stored.
 name: Firmware build
 
@@ -20,9 +22,13 @@ env:
 
 jobs:
   compile:
-    name: Compile firmware/dabwrong.yaml
+    name: Compile firmware/${{ matrix.config }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [dabwrong.yaml, dabwrong-web.yaml]
     steps:
       - uses: actions/checkout@v7
 
@@ -36,8 +42,9 @@ jobs:
           path: |
             ~/.platformio
             firmware/.esphome
-          key: esphome-${{ env.ESPHOME_VERSION }}-${{ hashFiles('firmware/dabwrong.yaml') }}
+          key: esphome-${{ env.ESPHOME_VERSION }}-${{ matrix.config }}-${{ hashFiles('firmware/*.yaml') }}
           restore-keys: |
+            esphome-${{ env.ESPHOME_VERSION }}-${{ matrix.config }}-
             esphome-${{ env.ESPHOME_VERSION }}-
 
       - name: Install ESPHome ${{ env.ESPHOME_VERSION }}
@@ -55,14 +62,22 @@ jobs:
 
       - name: Check the config
         working-directory: firmware
-        run: esphome config dabwrong.yaml > /dev/null
+        run: esphome config ${{ matrix.config }} > /tmp/config.yaml
+
+      - name: Check the shared build carries no secrets
+        if: matrix.config == 'dabwrong-web.yaml'
+        run: |
+          if grep -E 'ci-dummy|Y2ktZHVtbXkta2V5' /tmp/config.yaml; then
+            echo "::error::dabwrong-web.yaml still contains a secret from dabwrong.yaml"
+            exit 1
+          fi
 
       - name: Compile
         working-directory: firmware
-        run: esphome compile dabwrong.yaml
+        run: esphome compile ${{ matrix.config }}
 
       - name: Firmware size
         working-directory: firmware
         run: |
           bin=$(find .esphome/build -name 'firmware.factory.bin' -o -name 'firmware.bin' | head -n 1)
-          echo "Built $bin ($(du -h "$bin" | cut -f1))" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ matrix.config }}: built $bin ($(du -h "$bin" | cut -f1))" >> "$GITHUB_STEP_SUMMARY"

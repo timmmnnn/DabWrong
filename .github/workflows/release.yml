@@ -1,0 +1,86 @@
+# Builds the shared firmware (firmware/dabwrong-web.yaml) for a GitHub release
+# and attaches it to the release. The "Install page" workflow then publishes it
+# to the browser installer on GitHub Pages.
+#
+# To release: create a release on GitHub with a tag like v0.2.0.
+# The build carries no Wi-Fi or API secrets; dummy values are only there so the
+# shared config can load dabwrong.yaml, and the build stops if any of them survive.
+name: Release firmware
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to rebuild, e.g. v0.2.0"
+        required: true
+
+permissions:
+  contents: write   # to attach the firmware to the release
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+
+env:
+  ESPHOME_VERSION: "2026.11.3"
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  build:
+    name: Build and attach firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install ESPHome ${{ env.ESPHOME_VERSION }}
+        run: pip install "esphome==${ESPHOME_VERSION}"
+
+      - name: Work out the version
+        run: echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Make dummy secrets
+        working-directory: firmware
+        run: |
+          cat > secrets.yaml <<'SECRETS'
+          # Placeholder values so dabwrong.yaml loads. dabwrong-web.yaml removes them.
+          wifi_ssid: "ci-dummy-network"
+          wifi_password: "ci-dummy-password"
+          dab_api_key: "Y2ktZHVtbXkta2V5LW5vdC1hLXJlYWwtc2VjcmV0ISE="
+          SECRETS
+
+      - name: Check the config carries no secrets
+        working-directory: firmware
+        run: |
+          esphome -s version "$VERSION" config dabwrong-web.yaml > /tmp/config.yaml
+          if grep -E 'ci-dummy|Y2ktZHVtbXkta2V5' /tmp/config.yaml; then
+            echo "::error::dabwrong-web.yaml still contains a secret from dabwrong.yaml"
+            exit 1
+          fi
+
+      - name: Compile
+        working-directory: firmware
+        run: esphome -s version "$VERSION" compile dabwrong-web.yaml
+
+      - name: Collect the files
+        working-directory: firmware
+        run: |
+          mkdir -p /tmp/out
+          factory=$(find .esphome/build -name 'firmware.factory.bin' | head -n 1)
+          ota=$(find .esphome/build -name 'firmware.ota.bin' | head -n 1)
+          test -n "$factory" || { echo "::error::No firmware.factory.bin was built"; exit 1; }
+          cp "$factory" "/tmp/out/dabwrong-${VERSION}.factory.bin"
+          if [ -n "$ota" ]; then cp "$ota" "/tmp/out/dabwrong-${VERSION}.ota.bin"; fi
+          ls -l /tmp/out >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" /tmp/out/*.bin --clobber --repo "$GITHUB_REPOSITORY"

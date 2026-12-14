@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Guided calibration in Home Assistant: a package (homeassistant/packages/dabwrong_calibration.yaml) that captures up to three points against an IR gun or thermocouple, works out the offset and, when the points call for it, a new emissivity, and applies them only when you press Apply. The dashboard's Calibration section now walks you through it.
+- Browser installer: flash DabWrong onto an Atom Matrix from Chrome or Edge with no ESPHome setup. A shared build (firmware/dabwrong-web.yaml, no secrets, Wi-Fi over USB or a DabWrong hotspot) is built for each GitHub release and published to an install page on GitHub Pages. The build check now compiles both configs.
 - README rebuilt as a product page: hero renders for light and dark mode, the device under a rig, every LED state, colourways, an exploded view, phone alert and dashboard mockups, a how it works diagram, specs and a social preview image. Renders are made from the real housing source by the scripts in tools/mockups/.
 - Housing redrawn as one compact shell (52 x 28.4 x 31.6 mm): the Atom Matrix presses into the top and the sensor is enclosed beside it, with a push-in lid and a plug-in drip hood. The first desk-base draft moved to hardware/housing/old-desk-base/. Not yet printed.
 - First draft of the 3D-printed housing in hardware/housing/: parametric OpenSCAD model, STL files for the base, sensor pod, pod cap and drip hood, renders, and print and material notes. Not yet printed.

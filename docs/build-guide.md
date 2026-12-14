@@ -14,6 +14,9 @@ Follow [hardware/wiring.md](../hardware/wiring.md): Grove red to VIN, black to G
 
 ## 3. Add the firmware to ESPHome
 
+> **No ESPHome setup?** Use the [browser installer](https://timmmnnn.github.io/DabWrong/) instead of steps 3 and 4: plug in the Atom Matrix, press Install in Chrome or Edge and pick your Wi-Fi. See [web-install.md](web-install.md), then carry on at step 5.
+
+
 1. In the ESPHome dashboard (or ESPHome Device Builder in Home Assistant), create a new device and replace its YAML with [firmware/dabwrong.yaml](../firmware/dabwrong.yaml).
 2. Add `wifi_ssid`, `wifi_password` and `dab_api_key` to your ESPHome secrets. [firmware/secrets.example.yaml](../firmware/secrets.example.yaml) shows the names. Generate the API key with `openssl rand -base64 32` or let the dashboard make one.
 3. Validate the config.
