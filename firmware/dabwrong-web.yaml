@@ -1,0 +1,38 @@
+# DabWrong for the browser installer (https://timmmnnn.github.io/DabWrong/).
+#
+# This is the same firmware as dabwrong.yaml, built with no Wi-Fi or API secrets,
+# so one prebuilt file works for everyone. A device flashed from the web page gets
+# its Wi-Fi in one of two ways:
+#   1. Straight after flashing, the install page asks for your network over USB (Improv serial).
+#   2. If it can't join a network, it starts its own "DabWrong" hotspot. Join it from a
+#      phone and pick your network on the page that opens.
+# Home Assistant then finds it on the network as DabWrong.
+#
+# To build your own copy with your secrets, use dabwrong.yaml instead.
+# The release workflow builds this file; you don't need to edit it.
+
+substitutions:
+  version: "dev"        # set by the release workflow from the tag, e.g. -s version 0.2.0
+
+packages:
+  dabwrong: !include dabwrong.yaml
+
+esphome:
+  name_add_mac_suffix: true   # two DabWrongs on one network won't clash
+  project:
+    name: timmmnnn.dabwrong
+    version: ${version}
+
+# No API key in a shared build: Home Assistant adds the device without asking for one.
+# You can add encryption later by adopting it with your own copy of dabwrong.yaml.
+api:
+  encryption: !remove
+
+# No network baked in. Wi-Fi comes from Improv serial or the hotspot below.
+wifi:
+  ssid: !remove
+  password: !remove
+  ap:
+    ssid: "DabWrong"
+
+improv_serial:

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install DabWrong</title>
+  <meta name="description" content="Flash DabWrong onto an M5Stack Atom Matrix from your browser. No ESPHome setup needed.">
+  <meta property="og:title" content="Install DabWrong">
+  <meta property="og:description" content="Flash DabWrong onto an M5Stack Atom Matrix from your browser.">
+  <meta property="og:image" content="social-preview.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="dabwrong-mark-32.png">
+  <link rel="apple-touch-icon" href="dabwrong-mark-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Figtree:wght@400;600&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    :root {
+      --heat-blue: #0A5AFF;
+      --matrix-black: #121317;
+      --quartz-white: #F4F6F8;
+      --muted: #5B6170;
+      --line: #DDE1E7;
+      --ready: #19E05A;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--quartz-white);
+      color: var(--matrix-black);
+      font: 17px/1.6 Figtree, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { max-width: 680px; margin: 0 auto; padding: 48px 24px 64px; }
+    header img { height: 44px; width: auto; display: block; }
+    h1, h2 { font-family: Unbounded, system-ui, sans-serif; font-weight: 800; line-height: 1.2; }
+    h1 { font-size: 34px; margin: 40px 0 12px; }
+    h2 { font-size: 19px; margin: 40px 0 12px; }
+    p { margin: 0 0 14px; }
+    .lede { font-size: 19px; color: var(--muted); }
+    .version { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 700; font-size: 14px; color: var(--muted); }
+    .card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 28px;
+      margin: 28px 0;
+    }
+    .install-btn {
+      appearance: none;
+      border: 0;
+      border-radius: 12px;
+      background: var(--heat-blue);
+      color: #fff;
+      font: 600 18px/1 Figtree, system-ui, sans-serif;
+      padding: 16px 28px;
+      cursor: pointer;
+    }
+    .install-btn:hover { filter: brightness(1.1); }
+    .install-btn:focus-visible { outline: 3px solid var(--matrix-black); outline-offset: 3px; }
+    .note {
+      border-left: 4px solid var(--heat-blue);
+      padding: 4px 0 4px 16px;
+      margin-top: 20px;
+    }
+    ol { padding-left: 22px; }
+    li { margin-bottom: 10px; }
+    a { color: var(--heat-blue); }
+    code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 15px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--ready); margin-right: 8px; vertical-align: 1px; }
+    footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; }
+    ewt-install-dialog { --mdc-theme-primary: #0A5AFF; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <a href="https://github.com/timmmnnn/DabWrong"><img src="dabwrong-logo.svg" alt="DabWrong"></a>
+  </header>
+
+  <h1>Install DabWrong from your browser</h1>
+  <p class="lede">Plug in an M5Stack Atom Matrix, press Install, and pick your Wi-Fi. No ESPHome setup needed.</p>
+  <p class="version">Firmware __VERSION__ · M5Stack Atom Matrix</p>
+
+  <div class="card">
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate" class="install-btn">Install DabWrong</button>
+      <p slot="unsupported">Your browser can't talk to USB devices. Open this page in Chrome or Edge on a computer.</p>
+      <p slot="not-allowed">This page has to be opened over https to install. Use the link from the DabWrong README.</p>
+    </esp-web-install-button>
+    <p class="note">Needs Chrome or Edge on a Mac, Windows or Linux computer, and a USB-C cable that carries data, not only power.</p>
+  </div>
+
+  <h2>How it goes</h2>
+  <ol>
+    <li><strong>Plug the Atom Matrix in</strong> over USB-C. The sensor can be attached or not.</li>
+    <li><strong>Press Install DabWrong</strong> and pick the Atom's port in the list that pops up. For a first install, let it erase the device.</li>
+    <li><strong>Pick your Wi-Fi</strong> when the page asks. The firmware takes about a minute to write.</li>
+    <li><strong>Add it to Home Assistant.</strong> It shows up as discovered: DabWrong. Then allow it to perform Home Assistant actions (Settings &gt; Devices &amp; services &gt; ESPHome &gt; DabWrong &gt; Configure), so the ready and dunk alerts reach your phone.</li>
+    <li><strong>Set your target</strong> and the other settings from Home Assistant. The device remembers them, so it keeps working away from home.</li>
+  </ol>
+  <p><span class="dot" aria-hidden="true"></span>A dim dot in the middle of the grid means it's powered and idle.</p>
+
+  <h2>If something's off</h2>
+  <p><strong>No port in the list?</strong> Try another cable, then install the USB serial driver for the Atom from M5Stack's site and reload this page.</p>
+  <p><strong>Never asked for Wi-Fi?</strong> The device starts its own hotspot called DabWrong. Join it from your phone and pick your network on the page that opens.</p>
+  <p><strong>Updating?</strong> Plug it in and press Install again. Say no to erasing, and it keeps your Wi-Fi and settings.</p>
+
+  <h2>Already use ESPHome?</h2>
+  <p>Build it yourself from <a href="https://github.com/timmmnnn/DabWrong/blob/main/firmware/dabwrong.yaml"><code>firmware/dabwrong.yaml</code></a> with your own secrets and an API encryption key. This page installs a shared build with no API key, made from <a href="https://github.com/timmmnnn/DabWrong/blob/main/firmware/dabwrong-web.yaml"><code>firmware/dabwrong-web.yaml</code></a>.</p>
+  <p>Before you dab with it, read the <a href="https://github.com/timmmnnn/DabWrong/blob/main/docs/safety.md">safety notes</a> and calibrate it against an IR gun or a thermocouple.</p>
+
+  <footer>
+    <p><a href="https://github.com/timmmnnn/DabWrong">DabWrong on GitHub</a> · <a href="https://github.com/timmmnnn/DabWrong/releases/tag/__TAG__">Release __TAG__</a> · MIT licence</p>
+    <p>A free DIY build, not affiliated with M5Stack or any maker of competitor devices.</p>
+  </footer>
+</main>
+</body>
+</html>
