@@ -14,7 +14,7 @@
 
 - Support the AtomS3 (screen with the temperature as a number).
 - Per-banger calibration profiles, chosen from Home Assistant.
-- Session history and cool-down curves in Home Assistant.
+- Cool-down curves in Home Assistant. (Session history is done: see the session log in docs/home-assistant.md.)
 - A small aiming LED like competitor devices have.
 
 ## Open questions

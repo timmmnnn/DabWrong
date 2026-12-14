@@ -1,0 +1,378 @@
+# DabWrong session log for Home Assistant
+#
+# A Home Assistant package that records each session: when it started, how long
+# the banger took to reach the ready window, the peak temperature, how long it
+# spent in the window and how long the whole session lasted. It only reads the
+# entities the firmware already has, so nothing needs reflashing, and it never
+# changes anything on the device. Built from Home Assistant's own integrations only.
+#
+# Install (once):
+#   1. In configuration.yaml, add (or merge into an existing homeassistant: block):
+#        homeassistant:
+#          packages: !include_dir_named packages
+#      Skip this if you already did it for another DabWrong package.
+#   2. Copy this file to /config/packages/dabwrong_sessions.yaml
+#   3. Developer tools > YAML > Check configuration, then restart Home Assistant.
+#
+# The Sessions section of homeassistant/dashboard.yaml shows the results.
+# Full description: docs/home-assistant.md#session-log
+#
+# Entity ids assume the device keeps the firmware's friendly name "DabWrong".
+# If yours differ, search and replace "dabwrong_" here and in the dashboard.
+#
+# What counts as a session:
+#   - It starts when State leaves Idle (the banger passes 60 °C).
+#   - "Ready" is the first time it enters the ready window in the direction set
+#     under "Alert when", the same moment the grid flashes green. A brief pass
+#     through the window in the other direction, such as while torching, doesn't count.
+#   - It ends when State has been Idle for 30 seconds, or when DabWrong has been
+#     unavailable for 15 minutes (unplugged). The end time is when that began.
+#   - Sessions shorter than a minute are dropped, so a stray warm reading isn't logged.
+
+# ---------- The session in progress ----------
+# Working values for the session that's running. The automations fill them in;
+# you never need to touch them.
+input_boolean:
+  dabwrong_session_active:
+    name: DabWrong session active
+    icon: mdi:fire-circle
+
+input_datetime:
+  dabwrong_session_start:
+    name: DabWrong session start
+    icon: mdi:clock-start
+    has_date: true
+    has_time: true
+
+input_number:
+  dabwrong_session_peak:
+    name: DabWrong session peak
+    icon: mdi:thermometer-high
+    unit_of_measurement: "°C"
+    min: -50
+    max: 500
+    step: 1
+    mode: box
+  # Seconds from the start to the ready moment. 0 means not ready yet.
+  dabwrong_session_ready_after:
+    name: DabWrong session ready after
+    icon: mdi:timer-check-outline
+    unit_of_measurement: s
+    min: 0
+    max: 86400
+    step: 1
+    mode: box
+  # Seconds spent in the ready window so far
+  dabwrong_session_in_window:
+    name: DabWrong session time in window
+    icon: mdi:timer-sand
+    unit_of_measurement: s
+    min: 0
+    max: 86400
+    step: 1
+    mode: box
+
+automation:
+  - id: dabwrong_session_log
+    alias: DabWrong session log
+    description: >-
+      Starts, follows and ends a DabWrong session from the State sensor.
+      Part of homeassistant/packages/dabwrong_sessions.yaml.
+    mode: queued
+    max: 25
+    triggers:
+      - trigger: state
+        entity_id: sensor.dabwrong_state
+        to:
+          - Below target
+          - Ready
+          - Too hot
+        id: hot
+      - trigger: state
+        entity_id: sensor.dabwrong_state
+        from: Ready
+        not_to: Ready
+        id: left_ready
+      - trigger: state
+        entity_id: sensor.dabwrong_state
+        to: Idle
+        for: "00:00:30"
+        id: idle
+      - trigger: state
+        entity_id: sensor.dabwrong_state
+        to: unavailable
+        for: "00:15:00"
+        id: gone
+    conditions: []
+    actions:
+      - choose:
+          # Leaves Idle with no session running: start one
+          - conditions:
+              - condition: trigger
+                id: hot
+              - condition: state
+                entity_id: input_boolean.dabwrong_session_active
+                state: "off"
+            sequence:
+              - action: input_datetime.set_datetime
+                target:
+                  entity_id: input_datetime.dabwrong_session_start
+                data:
+                  timestamp: "{{ as_timestamp(trigger.to_state.last_changed) }}"
+              - action: input_number.set_value
+                target:
+                  entity_id:
+                    - input_number.dabwrong_session_ready_after
+                    - input_number.dabwrong_session_in_window
+                data:
+                  value: 0
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.dabwrong_session_peak
+                data:
+                  value: >-
+                    {{ states('sensor.dabwrong_surface_temperature') | float(60) | round(0) }}
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.dabwrong_session_active
+
+          # Enters the window in the "Alert when" direction for the first time: that's ready
+          - conditions:
+              - condition: trigger
+                id: hot
+              - condition: template
+                value_template: "{{ trigger.to_state.state == 'Ready' }}"
+              - condition: state
+                entity_id: input_boolean.dabwrong_session_active
+                state: "on"
+              - condition: numeric_state
+                entity_id: input_number.dabwrong_session_ready_after
+                below: 1
+              - condition: template
+                value_template: >-
+                  {% set came_from = trigger.from_state.state if trigger.from_state else '' %}
+                  {% set mode = states('select.dabwrong_alert_when') %}
+                  {{ mode == 'Both'
+                     or (mode == 'Heating up' and came_from in ['Idle', 'Below target'])
+                     or (mode not in ['Both', 'Heating up'] and came_from == 'Too hot') }}
+            sequence:
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.dabwrong_session_ready_after
+                data:
+                  value: >-
+                    {% set start = state_attr('input_datetime.dabwrong_session_start', 'timestamp') | float(0) %}
+                    {{ [as_timestamp(trigger.to_state.last_changed) - start, 1] | max | round(0) }}
+
+          # Leaves the window: add the time it spent there
+          - conditions:
+              - condition: trigger
+                id: left_ready
+              - condition: state
+                entity_id: input_boolean.dabwrong_session_active
+                state: "on"
+            sequence:
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.dabwrong_session_in_window
+                data:
+                  value: >-
+                    {% set start = state_attr('input_datetime.dabwrong_session_start', 'timestamp') | float(0) %}
+                    {% set entered = [as_timestamp(trigger.from_state.last_changed), start] | max %}
+                    {% set spent = [as_timestamp(trigger.to_state.last_changed) - entered, 0] | max %}
+                    {{ (states('input_number.dabwrong_session_in_window') | float(0) + spent) | round(0) }}
+
+          # Back to Idle, or unplugged: end the session
+          - conditions:
+              - condition: trigger
+                id:
+                  - idle
+                  - gone
+              - condition: state
+                entity_id: input_boolean.dabwrong_session_active
+                state: "on"
+            sequence:
+              - action: script.dabwrong_session_finish
+                data:
+                  ended: "{{ trigger.to_state.last_changed.isoformat() }}"
+
+  # Keeps the highest surface temperature of the session. Runs once a second while
+  # a session is on, but only writes when the reading beats the peak so far.
+  - id: dabwrong_session_peak
+    alias: DabWrong session peak
+    description: >-
+      Keeps the peak surface temperature of the session in progress.
+      Part of homeassistant/packages/dabwrong_sessions.yaml.
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: sensor.dabwrong_surface_temperature
+        to: ~
+    conditions:
+      - condition: state
+        entity_id: input_boolean.dabwrong_session_active
+        state: "on"
+      - condition: template
+        value_template: >-
+          {{ trigger.to_state.state | is_number and
+             trigger.to_state.state | float > states('input_number.dabwrong_session_peak') | float(0) }}
+    actions:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.dabwrong_session_peak
+        data:
+          value: "{{ [trigger.to_state.state | float | round(0), 500] | min }}"
+
+script:
+  dabwrong_session_finish:
+    alias: DabWrong session finish
+    description: >-
+      Ends the session in progress and logs it. The session log runs this by itself;
+      run it by hand only to close a session that didn't end on its own.
+    icon: mdi:stop-circle-outline
+    mode: queued
+    fields:
+      ended:
+        name: Ended
+        description: When the session ended, as an ISO date and time. Leave empty for now.
+        required: false
+        selector:
+          text:
+    sequence:
+      - variables:
+          start_ts: "{{ state_attr('input_datetime.dabwrong_session_start', 'timestamp') | float(0) }}"
+          end_ts: >-
+            {% set t = as_timestamp(ended, none) if ended is defined and ended else none %}
+            {{ t if t is number else as_timestamp(now()) }}
+          # Finished by hand while still in the window: count the time up to now
+          still_in_window: >-
+            {% set s = states.sensor.dabwrong_state %}
+            {% if s and s.state == 'Ready' %}
+              {{ [end_ts - [as_timestamp(s.last_changed), start_ts] | max, 0] | max }}
+            {% else %}0{% endif %}
+          ready_after: "{{ states('input_number.dabwrong_session_ready_after') | float(0) }}"
+          length_s: "{{ end_ts - start_ts }}"
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.dabwrong_session_active
+      - condition: template
+        value_template: "{{ start_ts > 0 and length_s >= 60 }}"
+      - event: dabwrong_session_logged
+        event_data:
+          start: "{{ start_ts | round(0) | timestamp_local }}"
+          end: "{{ end_ts | round(0) | timestamp_local }}"
+          ready_after_min: "{{ (ready_after / 60) | round(1) if ready_after > 0 else none }}"
+          peak: "{{ states('input_number.dabwrong_session_peak') | float(0) | round(0) | int }}"
+          in_window_min: >-
+            {{ ((states('input_number.dabwrong_session_in_window') | float(0) + still_in_window | float(0)) / 60) | round(1) }}
+          length_min: "{{ (length_s / 60) | round(1) }}"
+          target: "{{ states('number.dabwrong_target_temperature') | float(0) | round(0) | int }}"
+
+  dabwrong_session_clear_history:
+    alias: DabWrong session clear history
+    description: >-
+      Empties the recent sessions list and the session count. The long-term
+      statistics in Home Assistant's history stay.
+    icon: mdi:eraser
+    mode: single
+    sequence:
+      - event: dabwrong_session_history_cleared
+
+# ---------- The log ----------
+template:
+  # Last session, with the recent sessions (newest first, up to 20) as an attribute.
+  # Trigger-based template entities keep their state and attributes over a restart.
+  - triggers:
+      - trigger: event
+        event_type: dabwrong_session_logged
+        id: logged
+      - trigger: event
+        event_type: dabwrong_session_history_cleared
+        id: cleared
+    sensor:
+      - name: DabWrong last session
+        unique_id: dabwrong_last_session
+        icon: mdi:history
+        device_class: timestamp
+        state: >-
+          {{ trigger.event.data.start if trigger.id == 'logged' else none }}
+        attributes:
+          ready_after_min: "{{ trigger.event.data.ready_after_min if trigger.id == 'logged' else none }}"
+          peak: "{{ trigger.event.data.peak if trigger.id == 'logged' else none }}"
+          in_window_min: "{{ trigger.event.data.in_window_min if trigger.id == 'logged' else none }}"
+          length_min: "{{ trigger.event.data.length_min if trigger.id == 'logged' else none }}"
+          target: "{{ trigger.event.data.target if trigger.id == 'logged' else none }}"
+          ended: "{{ trigger.event.data.end if trigger.id == 'logged' else none }}"
+          sessions: >-
+            {% if trigger.id == 'cleared' %}
+              {{ [] }}
+            {% else %}
+              {% set d = trigger.event.data %}
+              {% set new = {'start': d.start, 'ready_after': d.ready_after_min, 'peak': d.peak,
+                            'in_window': d.in_window_min, 'length': d.length_min, 'target': d.target} %}
+              {% set old = this.attributes.sessions if this.attributes.sessions is defined
+                            and this.attributes.sessions is list else [] %}
+              {{ ([new] + old)[:20] }}
+            {% endif %}
+          total: >-
+            {% set old = this.attributes.total | int(0) if this.attributes.total is defined else 0 %}
+            {{ 0 if trigger.id == 'cleared' else old + 1 }}
+
+  # One number per session, for statistics graphs. Home Assistant keeps their
+  # long-term statistics (daily and monthly averages) for good.
+  - triggers:
+      - trigger: event
+        event_type: dabwrong_session_logged
+    sensor:
+      - name: DabWrong last session time to ready
+        unique_id: dabwrong_last_session_time_to_ready
+        icon: mdi:timer-check-outline
+        unit_of_measurement: min
+        device_class: duration
+        state_class: measurement
+        state: "{{ trigger.event.data.ready_after_min }}"
+      - name: DabWrong last session peak
+        unique_id: dabwrong_last_session_peak
+        icon: mdi:thermometer-high
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        state: "{{ trigger.event.data.peak }}"
+      - name: DabWrong last session time in window
+        unique_id: dabwrong_last_session_time_in_window
+        icon: mdi:timer-sand
+        unit_of_measurement: min
+        device_class: duration
+        state_class: measurement
+        state: "{{ trigger.event.data.in_window_min }}"
+      - name: DabWrong last session length
+        unique_id: dabwrong_last_session_length
+        icon: mdi:timer-outline
+        unit_of_measurement: min
+        device_class: duration
+        state_class: measurement
+        state: "{{ trigger.event.data.length_min }}"
+
+  # Counts from the recent sessions list (so up to 20 a day)
+  - sensor:
+      - name: DabWrong sessions today
+        unique_id: dabwrong_sessions_today
+        icon: mdi:counter
+        unit_of_measurement: sessions
+        state: >-
+          {% set ns = namespace(n=0) %}
+          {% for s in state_attr('sensor.dabwrong_last_session', 'sessions') or [] %}
+            {% if as_datetime(s.start) >= today_at() %}{% set ns.n = ns.n + 1 %}{% endif %}
+          {% endfor %}
+          {{ ns.n }}
+      - name: DabWrong sessions last 7 days
+        unique_id: dabwrong_sessions_last_7_days
+        icon: mdi:calendar-week
+        unit_of_measurement: sessions
+        state: >-
+          {% set ns = namespace(n=0) %}
+          {% for s in state_attr('sensor.dabwrong_last_session', 'sessions') or [] %}
+            {% if as_datetime(s.start) >= today_at() - timedelta(days=6) %}{% set ns.n = ns.n + 1 %}{% endif %}
+          {% endfor %}
+          {{ ns.n }}

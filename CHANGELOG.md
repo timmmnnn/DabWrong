@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Firmware updates in Home Assistant: devices installed from the browser installer check the latest GitHub release every 6 hours and Home Assistant offers it as a Firmware update with an Install button. Each release now also builds the AtomS3 (firmware/dabwrong-atoms3-web.yaml), and the install page's manifest carries both boards with the OTA file and its MD5. Builds from your own dabwrong.yaml or dabwrong-atoms3.yaml don't check for updates. The build check now compiles the AtomS3 shared build too and tests the update manifest.
+- Demo mode: a switch in Home Assistant that plays a simulated heat-up, hold and cool-down through the same logic as the sensor, so the grid, alerts, dunk alarm and dashboard can be tried before the sensor is fitted. Off by default and after every restart, works with no sensor, and marked as demo on the grid, the AtomS3 screen, the dashboard and the ready and dunk events (`demo` in the event data).
 - Guided calibration in Home Assistant: a package (homeassistant/packages/dabwrong_calibration.yaml) that captures up to three points against an IR gun or thermocouple, works out the offset and, when the points call for it, a new emissivity, and applies them only when you press Apply. The dashboard's Calibration section now walks you through it.
 - Browser installer: flash DabWrong onto an Atom Matrix from Chrome or Edge with no ESPHome setup. A shared build (firmware/dabwrong-web.yaml, no secrets, Wi-Fi over USB or a DabWrong hotspot) is built for each GitHub release and published to an install page on GitHub Pages. The build check now compiles both configs.
 - README rebuilt as a product page: hero renders for light and dark mode, the device under a rig, every LED state, colourways, an exploded view, phone alert and dashboard mockups, a how it works diagram, specs and a social preview image. Renders are made from the real housing source by the scripts in tools/mockups/.
@@ -11,6 +12,7 @@
 - Brand: tick grid logo, colours taken from the LED states, type, voice and taglines in `brand/`. Logo added to the README.
 - Home Assistant dashboard (homeassistant/dashboard.yaml) with a preview image, built-in cards only.
 - Fixed the example card in docs/home-assistant.md: the state entity is sensor.dabwrong_state.
+- Session log in Home Assistant: a package (homeassistant/packages/dabwrong_sessions.yaml) that records each session's start, time to ready, peak temperature, time in the ready window and length from the entities the firmware already has. The dashboard has a new Sessions section with the last session, the ten most recent and a 30-day trend.
 
 ## 0.1 (2026-12-14)
 

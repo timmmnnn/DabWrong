@@ -1,38 +1,183 @@
 # Build guide
 
-About an hour, most of it soldering and the first flash.
+This guide goes from a pile of parts to the first reading in Home Assistant, then into the printed shell and under the rig. It covers both boards: the **Atom Matrix** (5 × 5 LED grid) and the **AtomS3** (small screen). Where they differ, the step says so.
 
-## 1. Prepare the sensor board
+Allow about an hour of hands-on time, most of it soldering and the first flash, plus a few hours for the print to run.
 
-- Solder the 4-pin header to the GY-906-DCI board, pins pointing away from the lens.
+1. [Check the sensor](#1-check-the-sensor)
+2. [Print the housing](#2-print-the-housing)
+3. [Solder the cable](#3-solder-the-cable)
+4. [Flash the firmware and check the first reading](#4-flash-the-firmware-and-check-the-first-reading)
+5. [Add it to Home Assistant](#5-add-it-to-home-assistant)
+6. [Assemble the housing](#6-assemble-the-housing)
+7. [Place it under the rig](#7-place-it-under-the-rig)
+8. [Calibrate it](#8-calibrate-it)
+9. [Before your first session](#9-before-your-first-session)
+- Solder the 4-pin header to the GY-906-DCI board, pins pointing away from the lens. If you're building it into the printed housing, skip the header and solder the Grove wires straight to the pads instead, as the [print guide](print-guide.md#5-assemble) describes.
 - Check the lens is the long black tube (the 5° DCI part). A short metal can is a wide-angle part and won't work at this distance.
 - Optional: slide the board into a 10 mm aluminium tube so the tube sticks out 5 to 10 mm past the lens.
 
-## 2. Wire it
+## What you need
 
-Follow [hardware/wiring.md](../hardware/wiring.md): Grove red to VIN, black to GND, yellow to SDA, white to SCL. Plug the Grove end into the Atom Matrix.
+### Parts
 
-## 3. Add the firmware to ESPHome
+| Part | What to look for | Needed? |
+| --- | --- | --- |
+| M5Stack Atom Matrix **or** AtomS3 | the controller. The Matrix shows the LED grid, the AtomS3 shows a screen | yes, one of them |
+| GY-906-DCI sensor board | an MLX90614 with the **5° lens**: a long black tube, not a short metal can. Four pads marked VIN, GND, SCL, SDA | yes |
+| Grove cable | a standard 4-wire Grove cable. You'll cut one plug off and keep about 8 cm | yes |
+| Shell, lid and hood | three printed parts, under 20 g of ASA or PETG | yes, for the finished build |
+| USB-C cable that carries data, and a 5 V USB charger | for flashing and power | yes |
+| Passive buzzer | for sound on the device. The firmware works without it | optional |
+| Silicone cap for the lens tube | keeps dust off between sessions | optional |
 
-> **No ESPHome setup?** Use the [browser installer](https://timmmnnn.github.io/DabWrong/) instead of steps 3 and 4: plug in the Atom Matrix, press Install in Chrome or Edge and pick your Wi-Fi. See [web-install.md](web-install.md), then carry on at step 5.
+Costs, a backup sensor and what to avoid are in the [bill of materials](../hardware/bill-of-materials.md).
 
+### Tools
 
-1. In the ESPHome dashboard (or ESPHome Device Builder in Home Assistant), create a new device and replace its YAML with [firmware/dabwrong.yaml](../firmware/dabwrong.yaml).
-2. Add `wifi_ssid`, `wifi_password` and `dab_api_key` to your ESPHome secrets. [firmware/secrets.example.yaml](../firmware/secrets.example.yaml) shows the names. Generate the API key with `openssl rand -base64 32` or let the dashboard make one.
-3. Validate the config.
+- Soldering iron, solder and a little flux
+- Flush cutters and wire strippers
+- Kapton tape or small heat-shrink, to keep the joints from touching anything
+- Calipers, to measure the sensor before you print
+- A 3D printer, or a friend or service with one
+- A computer with Chrome or Edge, for the browser installer
+- For calibration: an IR gun that lets you set emissivity, or a thermocouple probe
+- Isopropyl alcohol, for cleaning the lens later
 
-## 4. Flash
+## 1. Check the sensor
 
-1. Connect the Atom Matrix over USB-C.
-2. Install with "Plug into this computer" (or the CLI's `esphome run dabwrong.yaml`) for the first flash. Later updates go over Wi-Fi.
-3. Watch the log: you should see the MLX90614 found at 0x5A and a surface temperature near room temperature. If it says the sensor wasn't found, swap SDA and SCL in the YAML.
+1. **Check the lens.** The 5° DCI part has a long black tube on top of the sensor. A short, flat metal can is a wide-angle part. It sees far more than the banger floor at this distance and reads low, so it won't work here.
+2. **Check the power.** Most GY-906 boards have a small 3.3 V regulator and take 3 to 5 V on VIN, and DabWrong feeds VIN from the Grove port's 5 V. If your board's listing says 3.3 V only, take power from the Atom's 3V3 header pin instead of the red Grove wire.
+3. **Measure the tube height** with calipers, from the board to the top of the tube. The printed shell is sized around it, so you need this before you print.
 
-The grid shows a dim centre dot when it's powered and idle.
+## 2. Print the housing
+
+Start the print now, so it runs while you solder and flash.
+
+1. Open [hardware/housing/dabwrong_shell.scad](../hardware/housing/dabwrong_shell.scad) in OpenSCAD, set `can_h` to the tube height you measured, and check `pcb_l`, `pcb_w` and `bore_d` against your board. The defaults come from listings, not from a real board.
+2. Export the shell, lid and hood, or use the ready-made files in [hardware/housing/stl](../hardware/housing/stl/) if your measurements match the defaults.
+3. Print in **ASA or PETG**, with 3 or 4 walls and 20% infill. PLA softens around 60 °C, which is too close to a hot banger.
+
+The [housing notes](../hardware/housing/) explain every value and how the parts fit. A full print guide with slicer settings and a fit check is coming soon ([pull request #7](https://github.com/timmmnnn/DabWrong/pull/7)).
+
+## 3. Solder the cable
+
+![Wiring diagram: the Atom's Grove port to the GY-906-DCI board. Yellow from SDA (G26 on the Matrix, G2 on the AtomS3) to the SDA pad, white from SCL (G32 or G1) to SCL, red from 5V to VIN, black from GND to GND](images/wiring.svg)
+
+| Grove wire | Atom Matrix | AtomS3 | Sensor pad |
+| --- | --- | --- | --- |
+| yellow | G26 (SDA) | G2 (SDA) | SDA |
+| white | G32 (SCL) | G1 (SCL) | SCL |
+| red | 5 V | 5 V | VIN |
+| black | GND | GND | GND |
+
+To keep the box small, the wires go straight onto the sensor board's pads, with no header or jumper plugs.
+
+1. **Cut the cable.** Keep the Grove plug and about 8 cm of cable. Strip about 2 mm from each of the four wires and tin them.
+2. **Tin the pads** on the sensor board.
+3. **Solder each wire** from the side of the board away from the lens, so the wires run under the board. Go by the labels printed on your board, not by their position: red to VIN, black to GND, white to SCL, yellow to SDA. The wires cross over, because the Grove plug's order (yellow, white, red, black) isn't the board's order.
+4. **Check your work.** Look for solder bridges between pads, and give each wire a gentle tug. Cover the joints with a strip of Kapton tape.
+5. **Optional buzzer:** solder a passive buzzer's + leg to G22 on the Atom Matrix's header, or G5 on the AtomS3's, and its − leg to GND. The printed shell has no room for it yet.
+
+Want to test before you commit? Fit the board's 4-pin header and use a Grove to female jumper cable for now, then swap to soldered wires when you build it into the shell. The header adds about 12 mm of height, so it won't fit in the shell.
+
+More detail is in [hardware/wiring.md](../hardware/wiring.md).
+
+## 4. Flash the firmware and check the first reading
+
+Plug the Grove end into the Atom's Grove port before you flash, so the sensor is there on the first boot.
+
+### Atom Matrix: browser installer
+
+The quickest way, with no ESPHome setup.
+
+1. Plug the Atom Matrix into your computer with a USB-C data cable.
+2. Open the [install page](https://timmmnnn.github.io/DabWrong/) in Chrome or Edge and press **Install DabWrong**. Pick the Atom's port and let it erase the device on a first install.
+3. When it asks for Wi-Fi, pick your network and enter the password.
+
+If no port shows up, or the page never asks for Wi-Fi, [browser install](web-install.md) has the fixes, including the **DabWrong** hotspot.
+
+### Atom Matrix with your own ESPHome
+
+1. In the ESPHome dashboard, or ESPHome Device Builder in Home Assistant, create a device and replace its YAML with [firmware/dabwrong.yaml](../firmware/dabwrong.yaml).
+2. Add `wifi_ssid`, `wifi_password` and `dab_api_key` to your ESPHome secrets. [firmware/secrets.example.yaml](../firmware/secrets.example.yaml) shows the names. Make the API key with `openssl rand -base64 32`, or let the dashboard make one.
+3. Install with "Plug into this computer", or from the command line:
+
+   ```bash
+   esphome run firmware/dabwrong.yaml
+   ```
+
+Later updates go over Wi-Fi.
+
+### AtomS3
+
+The browser installer is for the Atom Matrix only, so the AtomS3 is flashed from ESPHome.
+
+1. Put [firmware/dabwrong-atoms3.yaml](../firmware/dabwrong-atoms3.yaml) **and** [firmware/dabwrong.yaml](../firmware/dabwrong.yaml) side by side in your ESPHome folder, since the AtomS3 file builds on the other one.
+2. Add the same three secrets as above.
+3. Install over USB-C:
+
+   ```bash
+   esphome run firmware/dabwrong-atoms3.yaml
+   ```
+
+### The first reading
+
+- **Atom Matrix:** the grid shows a dim centre dot. That means it's on and the reading is below 60 °C.
+- **AtomS3:** the screen says Idle and shows the live temperature.
+- **In the log** (ESPHome's Logs, or **Logs & Console** on the install page), the sensor appears at address 0x5A and the surface temperature sits near room temperature.
+- **Quick check:** hold a mug of hot water a few centimetres above the lens. The reading should climb within a second or two, then fall when you take it away.
+
+If the sensor isn't found, the most likely cause is SDA and SCL the wrong way round. Swap the yellow and white wires at the pads, or swap `sda` and `scl` in the YAML if you built it yourself. Then check the joints. [Troubleshooting](troubleshooting.md) has more.
+
+No sensor yet? Flash anyway and turn on [demo mode](usage.md#demo-mode) from Home Assistant to try the grid, alerts and dashboard. The log will say the MLX90614 wasn't found; that's expected until it's wired.
 
 ## 5. Add it to Home Assistant
 
-Home Assistant discovers the device as **DabWrong**. Accept it, enter the API key if asked, then:
+1. Home Assistant discovers **DabWrong** (Settings > Devices & services). Add it, and enter your API key if you built it yourself. The browser install needs no key.
+2. Allow it to perform Home Assistant actions: Settings > Devices & services > ESPHome > DabWrong > Configure. Without this, the ready and dunk events never arrive.
+3. Add the [dashboard](../homeassistant/dashboard.yaml) and the [phone alert automation](../homeassistant/automations.yaml).
+4. Install the [calibration package](../homeassistant/packages/dabwrong_calibration.yaml), which the dashboard's guided calibration uses.
+5. Set your target temperature and ready window. The defaults are 250 °C and plus or minus 8 °C.
 
-- Allow the device to perform Home Assistant actions (Settings > Devices & services > ESPHome > DabWrong > Configure). Without this the `esphome.dab_ready` and `esphome.dab_dunk` events don't arrive.
-- Set it up as described in [home-assistant.md](home-assistant.md).
-- Place and calibrate it as described in [placement-and-calibration.md](placement-and-calibration.md).
+[Home Assistant setup](home-assistant.md) covers every setting, readout and event, and how to add the dashboard and package. A session log, which records how long each session took to reach the ready window, is coming soon ([pull request #9](https://github.com/timmmnnn/DabWrong/pull/9)).
+
+## 6. Assemble the housing
+
+1. **Sensor first.** Turn the shell over and slide the sensor's lens tube up into the bore in the sensor bay. The top of the tube sits just below the top surface.
+2. **Route the cable.** Run the Grove cable under the board, through the pass at the bottom of the inner wall and up to the Atom's pocket.
+3. **Lid.** Push the lid into the open bottom. Its small tube presses on the back of the sensor board and holds it against the boss. It's hollow, so it clears the solder joints.
+4. **Atom.** Plug the Grove cable into the Atom, then press the Atom into the top pocket with its USB-C port facing the slot in the end wall. If it's too tight, shave the small crush ribs with a knife.
+5. **Hood.** Plug the hood into the socket around the lens. Its weep slot goes on the low side.
+
+Nobody has printed the shell yet, so fit is untested. If something doesn't fit, the values to change are in the [housing notes](../hardware/housing/). The AtomS3 has the same 24 mm footprint as the Matrix, but nobody has test-fitted it in the shell either.
+
+## 7. Place it under the rig
+
+- **Distance:** 5 to 7 cm between the lens and the banger floor. At 6 cm the sensor sees a spot about 1 cm across.
+- **Angle:** the shell already leans the sensor 12° to one side. Put the box so the lens is just off to the side of the banger's lowest point, so drips fall past the hood rather than into it.
+- **Aim:** heat the banger, then slide the box slowly while you watch the reading. Leave it where the reading peaks, and mark the spot so it goes back to the same place every time.
+- **Keep it cool.** If the grid's top corners blink purple, or the AtomS3 says Sensor hot, the sensor body is past 70 °C. Move the box back a little. M5Stack rates the AtomS3 only to 40 °C, so give it more room than the Matrix.
+
+Details are in [placement and calibration](placement-and-calibration.md).
+
+## 8. Calibrate it
+
+Calibrate once per banger and position, against an IR gun set to emissivity 0.95 and °C, or a thermocouple touching the banger floor. Aim the reference at the same spot DabWrong sees.
+
+1. Let the box warm up with the rig for a minute first.
+2. Heat the banger and let it cool.
+3. On the dashboard's Calibration section, capture a point at about 300 °C and type in the reference reading. Add points at 250 and 200 °C if you can.
+4. Press **Apply offset**, or **Apply emissivity and offset** when the card suggests it. Nothing changes until you press one.
+5. Next session, check a reading or two against the reference.
+
+[Placement and calibration](placement-and-calibration.md) explains how it works out the numbers, and how to do it by hand.
+
+## 9. Before your first session
+
+- Keep the torch flame well away from the box, the Atom and the cable. The plastics, the LED panel and the USB cable will melt.
+- Run the USB cable away from the work area.
+- Press **Test alert** in Home Assistant to check the grid or screen, the buzzer and your phone alert.
+- DabWrong tells you when to dab. It doesn't control the heat, so never leave a lit torch or a hot banger unattended.
+
+Read [safety](safety.md) once before you start, and [everyday use](usage.md) for the button and care. Build reports are welcome as [issues](https://github.com/timmmnnn/DabWrong/issues).

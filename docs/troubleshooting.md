@@ -10,4 +10,5 @@
 | No phone alert | actions not allowed, or wrong notify action | allow the device to perform Home Assistant actions; check the automation |
 | Grid stays dark | LED alerts off, or brightness too low | check LED alerts and LED brightness |
 | No sound | no buzzer fitted, or Buzzer switched off | fit a buzzer on G22, or hold the button 1 second |
+| Top centre LED blinks white, temperature moves on its own | Demo mode is on | turn off Demo mode in Home Assistant, or restart the device |
 | Settings reset after reboot | flash write not done yet | wait a minute after changing a setting before unplugging |
