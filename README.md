@@ -150,7 +150,11 @@ About an hour, most of it soldering and the first flash.
 1. **Check the sensor.** The 5° board has a long black lens tube. A short metal can is a wide-angle part and won't work at this distance.
 2. **Print** the [shell, lid and hood](hardware/housing/stl/). Measure your sensor's tube height first and set it in the [OpenSCAD model](hardware/housing/dabwrong_shell.scad).
 3. **Wire it.** Grove red to VIN, black to GND, yellow to SDA and white to SCL. See [wiring](hardware/wiring.md).
-4. **Flash it.** Create a device in ESPHome, paste in [firmware/dabwrong.yaml](firmware/dabwrong.yaml), add your secrets and install over USB-C:
+4. **Flash it.** The quickest way is the [browser installer](https://timmmnnn.github.io/DabWrong/): plug the Atom Matrix into a computer, open the page in Chrome or Edge, press Install and pick your Wi-Fi. No ESPHome setup needed.
+
+   <a href="https://timmmnnn.github.io/DabWrong/"><img alt="Install DabWrong from your browser" src="https://img.shields.io/badge/Install-from_your_browser-0A5AFF?style=for-the-badge"></a>
+
+   Already use ESPHome? Create a device, paste in [firmware/dabwrong.yaml](firmware/dabwrong.yaml), add your secrets and install over USB-C:
 
    ```bash
    esphome run firmware/dabwrong.yaml
@@ -181,6 +185,7 @@ The [build guide](docs/build-guide.md) walks through each step.
 | Guide | What's in it |
 | --- | --- |
 | [Build guide](docs/build-guide.md) | prepare, wire, flash and add to Home Assistant |
+| [Browser install](docs/web-install.md) | flash from Chrome or Edge, Wi-Fi setup, updates and how releases are made |
 | [Home Assistant setup](docs/home-assistant.md) | settings, readouts, events, alerts and the dashboard |
 | [Placement and calibration](docs/placement-and-calibration.md) | where it goes and how to calibrate it |
 | [Everyday use](docs/usage.md) | the LED grid, the button and care |

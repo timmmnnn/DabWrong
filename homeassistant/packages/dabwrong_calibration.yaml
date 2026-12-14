@@ -1,0 +1,339 @@
+# DabWrong guided calibration for Home Assistant
+#
+# A Home Assistant package: three calibration points, a sensor that works out the
+# offset (and, when the points call for it, a new emissivity), and scripts that
+# capture readings and apply the result. Nothing changes on the device until you
+# press an Apply button. Built from Home Assistant's own integrations only.
+#
+# Install (once):
+#   1. In configuration.yaml, add (or merge into an existing homeassistant: block):
+#        homeassistant:
+#          packages: !include_dir_named packages
+#   2. Copy this file to /config/packages/dabwrong_calibration.yaml
+#   3. Developer tools > YAML > Check configuration, then restart Home Assistant.
+#
+# The card that walks you through it is the Calibration section of
+# homeassistant/dashboard.yaml. Full steps: docs/placement-and-calibration.md
+#
+# Entity ids assume the device keeps the firmware's friendly name "DabWrong".
+# If yours differ, search and replace "dabwrong_" here and in the dashboard.
+
+# ---------- Points ----------
+# Reference: what your IR gun or thermocouple read. 0 means the point is empty.
+# Raw and head: what DabWrong's sensor read at that moment, filled in by the
+# capture script. You never type these.
+input_number:
+  dabwrong_cal_reference_1:
+    name: DabWrong calibration reference 1
+    icon: mdi:thermometer-lines
+    unit_of_measurement: "°C"
+    min: 0
+    max: 500
+    step: 0.1
+    mode: box
+  dabwrong_cal_reference_2:
+    name: DabWrong calibration reference 2
+    icon: mdi:thermometer-lines
+    unit_of_measurement: "°C"
+    min: 0
+    max: 500
+    step: 0.1
+    mode: box
+  dabwrong_cal_reference_3:
+    name: DabWrong calibration reference 3
+    icon: mdi:thermometer-lines
+    unit_of_measurement: "°C"
+    min: 0
+    max: 500
+    step: 0.1
+    mode: box
+  dabwrong_cal_raw_1:
+    name: DabWrong calibration raw 1
+    icon: mdi:camera-timer
+    unit_of_measurement: "°C"
+    min: -50
+    max: 500
+    step: 0.1
+    mode: box
+  dabwrong_cal_raw_2:
+    name: DabWrong calibration raw 2
+    icon: mdi:camera-timer
+    unit_of_measurement: "°C"
+    min: -50
+    max: 500
+    step: 0.1
+    mode: box
+  dabwrong_cal_raw_3:
+    name: DabWrong calibration raw 3
+    icon: mdi:camera-timer
+    unit_of_measurement: "°C"
+    min: -50
+    max: 500
+    step: 0.1
+    mode: box
+  dabwrong_cal_head_1:
+    name: DabWrong calibration head 1
+    icon: mdi:thermometer
+    unit_of_measurement: "°C"
+    min: -40
+    max: 150
+    step: 0.1
+    mode: box
+  dabwrong_cal_head_2:
+    name: DabWrong calibration head 2
+    icon: mdi:thermometer
+    unit_of_measurement: "°C"
+    min: -40
+    max: 150
+    step: 0.1
+    mode: box
+  dabwrong_cal_head_3:
+    name: DabWrong calibration head 3
+    icon: mdi:thermometer
+    unit_of_measurement: "°C"
+    min: -40
+    max: 150
+    step: 0.1
+    mode: box
+
+# ---------- The working-out ----------
+# Uses the same emissivity correction as the firmware, applied to the raw readings
+# you captured, so the result doesn't depend on what the offset or emissivity were
+# set to when you took the points.
+#
+# - One point, or points that agree: offset = average of (reference - DabWrong).
+# - Two or three points at least 40 °C apart whose gap changes with heat by more
+#   than 3 °C: it tries every emissivity from 0.50 to 1.00 in the firmware's
+#   0.01 steps, picks the one that makes the gaps most even, and suggests that
+#   emissivity with its matching offset.
+template:
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+      - trigger: state
+        to: null
+        entity_id:
+          - input_number.dabwrong_cal_reference_1
+          - input_number.dabwrong_cal_reference_2
+          - input_number.dabwrong_cal_reference_3
+          - input_number.dabwrong_cal_raw_1
+          - input_number.dabwrong_cal_raw_2
+          - input_number.dabwrong_cal_raw_3
+          - input_number.dabwrong_cal_head_1
+          - input_number.dabwrong_cal_head_2
+          - input_number.dabwrong_cal_head_3
+          - number.dabwrong_emissivity
+          - number.dabwrong_temperature_offset
+    actions:
+      - variables:
+          cal: >-
+            {%- macro corr(raw, head, e) -%}
+              {%- set tm = raw + 273.15 -%}
+              {%- set ta = head + 273.15 -%}
+              {%- set t4 = (tm ** 4 - (1 - e) * ta ** 4) / e -%}
+              {{- (t4 ** 0.25 - 273.15) if (e < 0.999 and t4 > 0) else raw -}}
+            {%- endmacro -%}
+            {%- macro fit(pts, e) -%}
+              {%- set ns = namespace(gaps=[]) -%}
+              {%- for p in pts -%}
+                {%- set ns.gaps = ns.gaps + [p.ref - (corr(p.raw, p.head, e) | float)] -%}
+              {%- endfor -%}
+              {{- {'mean': (ns.gaps | sum) / (ns.gaps | count),
+                   'spread': (ns.gaps | max) - (ns.gaps | min),
+                   'gaps': ns.gaps} | to_json -}}
+            {%- endmacro -%}
+            {%- set e_now = states('number.dabwrong_emissivity') | float(0.95) -%}
+            {%- set off_now = states('number.dabwrong_temperature_offset') | float(0) -%}
+            {%- set ns = namespace(pts=[]) -%}
+            {%- for i in [1, 2, 3] -%}
+              {%- set ref = states('input_number.dabwrong_cal_reference_' ~ i) | float(0) -%}
+              {%- set raw = states('input_number.dabwrong_cal_raw_' ~ i) | float(0) -%}
+              {%- set head = states('input_number.dabwrong_cal_head_' ~ i) | float(25) -%}
+              {%- if ref >= 40 and raw >= 40 -%}
+                {%- set ns.pts = ns.pts + [{'point': i, 'ref': ref, 'raw': raw, 'head': head}] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- set n = ns.pts | count -%}
+            {%- if n == 0 -%}
+              {{ {'status': 'No points yet', 'points': 0} }}
+            {%- else -%}
+              {%- set refs = ns.pts | map(attribute='ref') | list -%}
+              {%- set span = (refs | max) - (refs | min) -%}
+              {%- set now = fit(ns.pts, e_now) | from_json -%}
+              {%- set best = namespace(e=e_now, spread=now.spread, mean=now.mean) -%}
+              {%- if n >= 2 and span >= 40 -%}
+                {%- for k in range(50, 101) -%}
+                  {%- set r = fit(ns.pts, k / 100) | from_json -%}
+                  {%- if r.spread < best.spread - 0.05 -%}
+                    {%- set best.e = k / 100 -%}
+                    {%- set best.spread = r.spread -%}
+                    {%- set best.mean = r.mean -%}
+                  {%- endif -%}
+                {%- endfor -%}
+              {%- endif -%}
+              {%- set offset_now = [[(now.mean * 2) | round(0) / 2, -40] | max, 40] | min -%}
+              {%- set offset_fit = [[(best.mean * 2) | round(0) / 2, -40] | max, 40] | min -%}
+              {%- set suggest_e = n >= 2 and span >= 40 and now.spread > 3
+                    and (best.e - e_now) | abs >= 0.005 and best.spread < now.spread - 1 -%}
+              {%- set ns2 = namespace(rows=[]) -%}
+              {%- for p in ns.pts -%}
+                {%- set shows = (corr(p.raw, p.head, e_now) | float) + off_now -%}
+                {%- set ns2.rows = ns2.rows + [{'point': p.point, 'reference': p.ref | round(1),
+                    'dabwrong': shows | round(1), 'gap': (p.ref - shows) | round(1) + 0}] -%}
+              {%- endfor -%}
+              {%- if suggest_e -%}
+                {%- set status = 'Emissivity change suggested' -%}
+              {%- elif (offset_now - off_now) | abs < 0.25 -%}
+                {%- set status = 'Settings match' -%}
+              {%- else -%}
+                {%- set status = 'Offset change suggested' -%}
+              {%- endif -%}
+              {%- if n >= 2 and span < 40 -%}
+                {%- set note = 'Your points are less than 40 °C apart, too close to judge emissivity. Take another point at least 40 °C away to check it.' -%}
+                {%- if now.spread > 8 -%}
+                  {%- set note = note ~ ' They also disagree by ' ~ (now.spread | round(1)) ~ ' °C, so check the aim and retake them.' -%}
+                {%- endif -%}
+              {%- elif suggest_e and best.spread > 8 -%}
+                {%- set note = 'Even the best emissivity leaves the points ' ~ (best.spread | round(1)) ~ ' °C apart. Check the aim of both instruments and retake the points.' -%}
+              {%- elif n >= 2 and not suggest_e and now.spread > 3 -%}
+                {%- set note = 'The points are ' ~ (now.spread | round(1)) ~ ' °C apart and no emissivity makes them agree better. Check the aim and retake the odd one out.' -%}
+              {%- else -%}
+                {%- set note = '' -%}
+              {%- endif -%}
+              {{ {'status': status, 'points': n, 'span': span | round(1),
+                  'emissivity_now': e_now, 'offset_now': off_now,
+                  'offset_suggested': offset_now, 'spread_now': now.spread | round(1),
+                  'suggest_emissivity': suggest_e,
+                  'emissivity_suggested': best.e if suggest_e else e_now,
+                  'offset_with_emissivity': offset_fit if suggest_e else offset_now,
+                  'spread_with_emissivity': best.spread | round(1),
+                  'rows': ns2.rows, 'note': note} }}
+            {%- endif -%}
+    sensor:
+      - name: DabWrong calibration
+        unique_id: dabwrong_calibration
+        icon: mdi:ruler
+        state: "{{ cal.status }}"
+        attributes:
+          points: "{{ cal.points }}"
+          temperature_span: "{{ cal.span | default(0) }}"
+          emissivity_now: "{{ cal.emissivity_now | default(none) }}"
+          offset_now: "{{ cal.offset_now | default(none) }}"
+          offset_suggested: "{{ cal.offset_suggested | default(none) }}"
+          gap_spread: "{{ cal.spread_now | default(none) }}"
+          suggest_emissivity: "{{ cal.suggest_emissivity | default(false) }}"
+          emissivity_suggested: "{{ cal.emissivity_suggested | default(none) }}"
+          offset_with_emissivity: "{{ cal.offset_with_emissivity | default(none) }}"
+          gap_spread_with_emissivity: "{{ cal.spread_with_emissivity | default(none) }}"
+          rows: "{{ cal.rows | default([]) }}"
+          note: "{{ cal.note | default('') }}"
+
+# ---------- Buttons ----------
+script:
+  dabwrong_cal_capture:
+    alias: DabWrong calibration capture
+    description: Stores DabWrong's raw reading and sensor head temperature for one point.
+    icon: mdi:camera-timer
+    mode: queued
+    fields:
+      point:
+        name: Point
+        description: Which point to fill in (1, 2 or 3)
+        required: true
+        default: 1
+        selector:
+          number:
+            min: 1
+            max: 3
+            mode: box
+    sequence:
+      - variables:
+          raw: "{{ states('sensor.dabwrong_raw_sensor_reading') }}"
+          head: "{{ states('sensor.dabwrong_sensor_head_temperature') }}"
+      - if:
+          - condition: template
+            value_template: "{{ not (raw | is_number and head | is_number) }}"
+        then:
+          - stop: DabWrong isn't reporting a reading. Check it's online.
+            error: true
+      - action: input_number.set_value
+        target:
+          entity_id: "input_number.dabwrong_cal_raw_{{ point | int }}"
+        data:
+          value: "{{ raw | float | round(1) }}"
+      - action: input_number.set_value
+        target:
+          entity_id: "input_number.dabwrong_cal_head_{{ point | int }}"
+        data:
+          value: "{{ head | float | round(1) }}"
+
+  dabwrong_cal_apply_offset:
+    alias: DabWrong calibration apply offset
+    description: Sets Temperature offset to the suggested value, keeping the current emissivity.
+    icon: mdi:check
+    mode: single
+    sequence:
+      - variables:
+          offset: "{{ state_attr('sensor.dabwrong_calibration', 'offset_suggested') }}"
+      - if:
+          - condition: template
+            value_template: "{{ not offset | is_number }}"
+        then:
+          - stop: There's no calibration point to work from yet.
+            error: true
+      - action: number.set_value
+        target:
+          entity_id: number.dabwrong_temperature_offset
+        data:
+          value: "{{ offset }}"
+
+  dabwrong_cal_apply_emissivity:
+    alias: DabWrong calibration apply emissivity and offset
+    description: Sets the suggested emissivity and its matching offset together.
+    icon: mdi:check-all
+    mode: single
+    sequence:
+      # Read both values first: changing the emissivity makes the sensor work them out again
+      - variables:
+          suggest: "{{ state_attr('sensor.dabwrong_calibration', 'suggest_emissivity') }}"
+          emissivity: "{{ state_attr('sensor.dabwrong_calibration', 'emissivity_suggested') }}"
+          offset: "{{ state_attr('sensor.dabwrong_calibration', 'offset_with_emissivity') }}"
+      - if:
+          - condition: template
+            value_template: "{{ not (suggest is true and emissivity | is_number and offset | is_number) }}"
+        then:
+          - stop: There's no emissivity change to apply.
+            error: true
+      - action: number.set_value
+        target:
+          entity_id: number.dabwrong_emissivity
+        data:
+          value: "{{ emissivity }}"
+      - action: number.set_value
+        target:
+          entity_id: number.dabwrong_temperature_offset
+        data:
+          value: "{{ offset }}"
+
+  dabwrong_cal_clear:
+    alias: DabWrong calibration clear points
+    description: Empties all three points, ready for a new calibration. Leaves the device settings alone.
+    icon: mdi:eraser
+    mode: single
+    sequence:
+      - action: input_number.set_value
+        target:
+          entity_id:
+            - input_number.dabwrong_cal_reference_1
+            - input_number.dabwrong_cal_reference_2
+            - input_number.dabwrong_cal_reference_3
+            - input_number.dabwrong_cal_raw_1
+            - input_number.dabwrong_cal_raw_2
+            - input_number.dabwrong_cal_raw_3
+            - input_number.dabwrong_cal_head_1
+            - input_number.dabwrong_cal_head_2
+            - input_number.dabwrong_cal_head_3
+        data:
+          value: 0
