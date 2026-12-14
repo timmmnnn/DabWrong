@@ -41,11 +41,11 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 
 ## Dashboard
 
-[homeassistant/dashboard.yaml](../homeassistant/dashboard.yaml) is a full DabWrong dashboard built from Home Assistant's own cards, so nothing needs installing. It has four sections: the banger (gauge, state, target, dunk alarm, and a green banner while it's ready), the last hour's temperature against the target, the settings, and calibration.
+[homeassistant/dashboard.yaml](../homeassistant/dashboard.yaml) is a full DabWrong dashboard built from Home Assistant's own cards, so nothing needs installing. It has four sections: the banger (gauge, state, target, dunk alarm, and a green banner while it's ready), the last hour's temperature against the target, the settings, and guided calibration. The guided part needs the [calibration package](#calibration-package); without it, the calibration section still has the manual emissivity and offset controls.
 
 ![DabWrong dashboard preview](images/dashboard-preview.png)
 
-The preview is a mockup with sample values.
+The preview is a mockup with sample values, made before the guided calibration steps were added.
 
 To add it: Settings > Dashboards > Add dashboard > New dashboard from scratch, name it DabWrong, open it, then the pencil > three dots > Raw configuration editor, and paste the whole file in.
 
@@ -65,3 +65,29 @@ entities:
 ```
 
 Entity ids follow the device name. The State text sensor shows up as `sensor.dabwrong_state`. Check the ids under the device page if yours differ, and search and replace `dabwrong_` in the dashboard file if they do.
+
+## Calibration package
+
+[homeassistant/packages/dabwrong_calibration.yaml](../homeassistant/packages/dabwrong_calibration.yaml) adds what the dashboard's guided calibration uses. It's made from Home Assistant's own helpers, a template sensor and scripts, so nothing needs installing from outside.
+
+| Entity | What it does |
+| --- | --- |
+| `input_number.dabwrong_cal_reference_1` to `_3` | the reference readings you type in |
+| `input_number.dabwrong_cal_raw_1` to `_3`, `..._head_1` to `_3` | DabWrong's raw reading and sensor head temperature at each capture |
+| `sensor.dabwrong_calibration` | the result: Settings match, Offset change suggested or Emissivity change suggested, with the suggested values and a row per point as attributes |
+| `script.dabwrong_cal_capture` | stores the current raw reading and head temperature for point 1, 2 or 3 |
+| `script.dabwrong_cal_apply_offset` | sets Temperature offset to the suggestion |
+| `script.dabwrong_cal_apply_emissivity` | sets the suggested emissivity and its matching offset |
+| `script.dabwrong_cal_clear` | empties the three points |
+
+To install it, once:
+
+1. In `configuration.yaml`, add the line below. If you already have a `homeassistant:` block, add just the `packages:` line to it.
+   ```yaml
+   homeassistant:
+     packages: !include_dir_named packages
+   ```
+2. Copy the file to `/config/packages/dabwrong_calibration.yaml`, making the `packages` folder if it isn't there.
+3. Developer tools > YAML > Check configuration, then restart Home Assistant.
+
+[Placement and calibration](placement-and-calibration.md#guided-in-home-assistant) has the steps and how it works out the numbers.
