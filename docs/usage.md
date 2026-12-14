@@ -44,7 +44,7 @@ Demo readings are marked so they're never mistaken for real ones:
 
 - The top centre LED of the grid blinks white every 2 seconds. On the AtomS3 the line under the temperature reads "Demo target" in cyan.
 - The dashboard shows a "Demo mode, readings are simulated" banner.
-- The `esphome.dab_ready` and `esphome.dab_dunk` events carry `demo: "true"`, and the example phone alert adds "(demo)".
+- The `esphome.dab_ready` and `esphome.dab_dunk` events carry `demo: "true"`. The [alerts blueprint](home-assistant.md#alerts) adds "(demo)" to their message, or skips them if you turn off Alert during demo mode, and the plain YAML automation adds "(demo)".
 
 Demo mode is always off after a restart. It needs no sensor; if one is fitted, its readings are ignored until you turn demo off. The simulated temperatures do go into Home Assistant's history like real ones, but the [session log](home-assistant.md#session-log) skips them.
 

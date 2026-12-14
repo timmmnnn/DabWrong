@@ -104,7 +104,7 @@ It's the same firmware underneath, with the same device name and entities, so th
   <img src="docs/images/app.png" alt="Two phones. One shows a lock screen notification from DabWrong: Banger ready at 252 °C. The other shows the DabWrong dashboard in Home Assistant with the surface temperature at 248 °C and a Ready, dab now banner" width="100%">
 </p>
 
-The [ready-made dashboard](homeassistant/dashboard.yaml) uses built-in cards only: a live gauge, the ready banner, target and alert settings, the last hour as a graph, and the calibration tools. The [automation](homeassistant/automations.yaml) turns the ready and dunk events into phone notifications or speaker announcements. An optional [session log](docs/home-assistant.md#session-log) records how long each session took to reach the ready window, its peak and how long it stayed there. See [Home Assistant setup](docs/home-assistant.md).
+The [ready-made dashboard](homeassistant/dashboard.yaml) uses built-in cards only: a live gauge, the ready banner, target and alert settings, the last hour as a graph, and the calibration tools. The [alerts blueprint](docs/home-assistant.md#alerts) turns the ready and dunk events into phone notifications or speaker announcements, set up from the Home Assistant UI with one import button. A [plain YAML automation](homeassistant/automations.yaml) does the same if you prefer. An optional [session log](docs/home-assistant.md#session-log) records how long each session took to reach the ready window, its peak and how long it stayed there. See [Home Assistant setup](docs/home-assistant.md).
 
 ## How it works
 

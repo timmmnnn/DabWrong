@@ -76,9 +76,33 @@ To install it, once:
 2. Copy the file to `/config/packages/dabwrong_sessions.yaml`, making the `packages` folder if it isn't there.
 3. Developer tools > YAML > Check configuration, then restart Home Assistant.
 
-## Phone alerts
+## Alerts
 
-[homeassistant/automations.yaml](../homeassistant/automations.yaml) sends one notification for each event. Paste it into a new automation in YAML mode and change `notify.mobile_app_your_phone` to your own notify action, or to a TTS or speaker announcement.
+The DabWrong alerts blueprint turns the ready and dunk events into phone notifications, speaker announcements or anything else you like. Press the button to add it to your Home Assistant:
+
+[![Open your Home Assistant instance and show the blueprint import dialog with the DabWrong alerts blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Ftimmmnnn%2FDabWrong%2Fmain%2Fhomeassistant%2Fblueprints%2Fautomation%2Fdabwrong%2Fdabwrong_alerts.yaml)
+
+Then Settings > Automations & scenes > Blueprints > DabWrong alerts > Create automation, pick your DabWrong and where the alerts go, and save. It needs Home Assistant 2024.10 or later.
+
+| Setting | What it does |
+| --- | --- |
+| DabWrong device | the DabWrong whose alerts this automation sends; only its events count, so two DabWrongs can each have their own |
+| Alert on | Ready, Dunk or both (default both). The dunk alert also needs Dunk alarm turned on for the device |
+| Alert during demo mode | on (default): demo alerts come through with "(demo)" added. Off: they're skipped |
+| Phones | phones and tablets with the Home Assistant Companion app |
+| Other notify actions | any other notify action, typed in full, such as `notify.family` for a notify group |
+| Speakers and Text-to-speech engine | reads the message out on the speakers you pick; skipped without an engine |
+| Ready message, Dunk message | the text sent; `{temperature}` becomes the temperature in °C. Defaults: "Banger ready at {temperature} °C" and "Time to clean the banger at {temperature} °C" |
+| Phone notification title | optional title on phone and notify alerts |
+| More actions | anything else to do on an alert, such as flashing a light. Templates can use `alert` (`ready` or `dunk`), `temperature`, `demo` and `message` |
+
+Phones, notify actions, speakers and more actions run side by side, so if one of them fails, the automation's trace shows the error and the others still go out.
+
+To install it by hand instead, copy [homeassistant/blueprints/automation/dabwrong/dabwrong_alerts.yaml](../homeassistant/blueprints/automation/dabwrong/dabwrong_alerts.yaml) to `/config/blueprints/automation/dabwrong/dabwrong_alerts.yaml`, then Developer tools > YAML > Automations to reload.
+
+### Plain YAML instead
+
+If you'd rather not use a blueprint, [homeassistant/automations.yaml](../homeassistant/automations.yaml) does the same for one phone. Paste it into a new automation in YAML mode and change `notify.mobile_app_your_phone` to your own notify action, or to a TTS or speaker announcement. It alerts for every DabWrong you have.
 
 ## Dashboard
 

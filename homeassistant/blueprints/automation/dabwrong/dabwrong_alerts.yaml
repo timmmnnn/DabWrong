@@ -1,0 +1,206 @@
+# DabWrong: ready and dunk alerts as a Home Assistant blueprint.
+# Import it with the button in docs/home-assistant.md#alerts, or copy this file to
+# /config/blueprints/automation/dabwrong/dabwrong_alerts.yaml and reload automations.
+blueprint:
+  name: DabWrong alerts
+  description: >-
+    Sends an alert when your DabWrong banger is ready, and when it has cooled to
+    cleaning temperature (the dunk alarm). Pick your DabWrong, then any phones,
+    notify actions and speakers to alert. In the messages, `{temperature}` becomes
+    the banger's temperature in °C.
+
+    Phone alerts need the Home Assistant Companion app on the phone. Speaker alerts
+    need a text-to-speech engine.
+  domain: automation
+  author: DabWrong
+  source_url: https://github.com/timmmnnn/DabWrong/blob/main/homeassistant/blueprints/automation/dabwrong/dabwrong_alerts.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    device_section:
+      name: DabWrong
+      icon: mdi:thermometer-alert
+      input:
+        dabwrong_device:
+          name: DabWrong device
+          description: The DabWrong whose alerts this automation sends.
+          selector:
+            device:
+              filter:
+                - integration: esphome
+        alert_on:
+          name: Alert on
+          description: Which events send an alert. The dunk alert also needs Dunk alarm turned on for the device.
+          default: [ready, dunk]
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Ready, when the banger reaches your target
+                  value: ready
+                - label: Dunk, when the banger cools to cleaning temperature
+                  value: dunk
+        demo_alerts:
+          name: Alert during demo mode
+          description: >-
+            Demo mode plays a simulated session. When this is on, its alerts come
+            through with "(demo)" added. When it's off, they're skipped.
+          default: true
+          selector:
+            boolean: {}
+
+    phone_section:
+      name: Phones and notify actions
+      icon: mdi:cellphone-message
+      input:
+        notify_devices:
+          name: Phones
+          description: Phones and tablets with the Home Assistant Companion app.
+          default: []
+          selector:
+            device:
+              multiple: true
+              filter:
+                - integration: mobile_app
+        notify_actions:
+          name: Other notify actions
+          description: >-
+            Any other notify actions to call with the message, such as a
+            notify group. Type one per line in full, for example notify.family.
+          default: []
+          selector:
+            text:
+              multiple: true
+
+    speaker_section:
+      name: Speakers
+      icon: mdi:speaker-message
+      collapsed: true
+      input:
+        media_players:
+          name: Speakers
+          description: Speakers to read the message out on.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: media_player
+        tts_engine:
+          name: Text-to-speech engine
+          description: The engine that reads the message out. Speaker alerts are skipped without one.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: tts
+
+    message_section:
+      name: Messages
+      icon: mdi:message-text
+      collapsed: true
+      input:
+        ready_message:
+          name: Ready message
+          description: '`{temperature}` becomes the temperature in °C.'
+          default: "Banger ready at {temperature} °C"
+          selector:
+            text: {}
+        dunk_message:
+          name: Dunk message
+          description: '`{temperature}` becomes the temperature in °C.'
+          default: "Time to clean the banger at {temperature} °C"
+          selector:
+            text: {}
+        notification_title:
+          name: Phone notification title
+          description: Leave empty for no title.
+          default: ""
+          selector:
+            text: {}
+
+    more_section:
+      name: More actions
+      icon: mdi:playlist-plus
+      collapsed: true
+      input:
+        extra_actions:
+          name: More actions
+          description: >-
+            Anything else to do on an alert, such as flashing a light. These
+            variables are available in templates: `alert` (ready or dunk),
+            `temperature`, `demo` (true or false) and `message`.
+          default: []
+          selector:
+            action: {}
+
+mode: queued
+max: 5
+
+triggers:
+  - trigger: event
+    event_type: esphome.dab_ready
+    event_data:
+      device_id: !input dabwrong_device
+    id: ready
+  - trigger: event
+    event_type: esphome.dab_dunk
+    event_data:
+      device_id: !input dabwrong_device
+    id: dunk
+
+variables:
+  alert_on: !input alert_on
+  demo_alerts: !input demo_alerts
+  notify_devices: !input notify_devices
+  notify_actions: !input notify_actions
+  media_players: !input media_players
+  tts_engine: !input tts_engine
+  ready_message: !input ready_message
+  dunk_message: !input dunk_message
+  notification_title: !input notification_title
+  alert: "{{ trigger.id }}"
+  temperature: "{{ trigger.event.data.temperature | default('?') }}"
+  demo: "{{ trigger.event.data.demo | default('false') | string | lower == 'true' }}"
+  message: >-
+    {% set text = ready_message if alert == 'ready' else dunk_message %}
+    {{ text | replace('{temperature}', temperature | string) }}{{ ' (demo)' if demo else '' }}
+  notify_data: >-
+    {{ dict(message=message, title=notification_title) if notification_title | length > 0
+       else dict(message=message) }}
+
+conditions:
+  - condition: template
+    value_template: "{{ alert in alert_on }}"
+  - condition: template
+    value_template: "{{ demo_alerts or not demo }}"
+
+# The four kinds of alert run side by side, so a wrong action name in one
+# (shown as an error in the automation's trace) doesn't stop the others.
+actions:
+  - parallel:
+      # Phones with the Companion app: their notify action is notify.mobile_app_<device name>.
+      - repeat:
+          for_each: "{{ notify_devices }}"
+          sequence:
+            - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+              continue_on_error: true
+              data: "{{ notify_data }}"
+      - repeat:
+          for_each: "{{ notify_actions }}"
+          sequence:
+            - action: "{{ repeat.item | trim }}"
+              continue_on_error: true
+              data: "{{ notify_data }}"
+      - if:
+          - condition: template
+            value_template: "{{ media_players | length > 0 and tts_engine | length > 0 }}"
+        then:
+          - action: tts.speak
+            continue_on_error: true
+            target:
+              entity_id: "{{ tts_engine }}"
+            data:
+              media_player_entity_id: "{{ media_players }}"
+              message: "{{ message | replace('°C', 'degrees') }}"
+      - sequence: !input extra_actions

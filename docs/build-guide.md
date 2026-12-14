@@ -136,7 +136,7 @@ No sensor yet? Flash anyway and turn on [demo mode](usage.md#demo-mode) from Hom
 
 1. Home Assistant discovers **DabWrong** (Settings > Devices & services). Add it, and enter your API key if you built it yourself. The browser install needs no key.
 2. Allow it to perform Home Assistant actions: Settings > Devices & services > ESPHome > DabWrong > Configure. Without this, the ready and dunk events never arrive.
-3. Add the [dashboard](../homeassistant/dashboard.yaml) and the [phone alert automation](../homeassistant/automations.yaml).
+3. Add the [dashboard](../homeassistant/dashboard.yaml) and the [alerts blueprint](home-assistant.md#alerts).
 4. Install the [calibration package](../homeassistant/packages/dabwrong_calibration.yaml), which the dashboard's guided calibration uses.
 5. Set your target temperature and ready window. The defaults are 250 °C and plus or minus 8 °C.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Alerts blueprint for Home Assistant (homeassistant/blueprints/automation/dabwrong/dabwrong_alerts.yaml), added with one import button in docs/home-assistant.md: pick your DabWrong, then phones, other notify actions, speakers and any extra actions, set the messages, and choose whether demo mode alerts. Only the chosen DabWrong's events count. The plain YAML automation stays as an option.
+
 ## 0.3.0 (2026-12-14)
 
 Not yet tried on real hardware. Every board config compiles in the build check, but nothing has been flashed to an Atom Matrix or AtomS3 with a sensor fitted, and the housing hasn't been printed.
