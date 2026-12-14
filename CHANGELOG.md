@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Housing redrawn as one compact shell (52 x 28.4 x 31.6 mm): the Atom Matrix presses into the top and the sensor is enclosed beside it, with a push-in lid and a plug-in drip hood. The first desk-base draft moved to hardware/housing/old-desk-base/. Not yet printed.
 - First draft of the 3D-printed housing in hardware/housing/: parametric OpenSCAD model, STL files for the base, sensor pod, pod cap and drip hood, renders, and print and material notes. Not yet printed.
 - Brand: tick grid logo, colours taken from the LED states, type, voice and taglines in `brand/`. Logo added to the README.
 - Home Assistant dashboard (homeassistant/dashboard.yaml) with a preview image, built-in cards only.

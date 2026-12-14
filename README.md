@@ -47,7 +47,7 @@ Quartz is transparent to visible light but stops passing infrared above about 5 
 | [homeassistant/dashboard.yaml](homeassistant/dashboard.yaml) | a ready-made DabWrong dashboard |
 | [hardware/bill-of-materials.md](hardware/bill-of-materials.md) | parts and costs |
 | [hardware/wiring.md](hardware/wiring.md) | sensor to Atom Matrix wiring |
-| [hardware/housing/](hardware/housing/) | 3D-printed housing: OpenSCAD model, print files and renders (not yet printed) |
+| [hardware/housing/](hardware/housing/) | 3D-printed compact shell: OpenSCAD model, print files and renders (not yet printed) |
 | [docs/build-guide.md](docs/build-guide.md) | prepare, wire, flash and add to Home Assistant |
 | [docs/home-assistant.md](docs/home-assistant.md) | settings, readouts, alerts and dashboard |
 | [docs/placement-and-calibration.md](docs/placement-and-calibration.md) | mounting under the banger and calibrating |

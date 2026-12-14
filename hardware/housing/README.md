@@ -1,29 +1,29 @@
-# Housing and sensor mount (first draft, not yet printed)
+# DabWrong housing: compact shell (v0.2, untested print)
 
-Four printed parts in a parametric OpenSCAD model (`dabwrong_housing.scad`):
+One small box, 52 x 28.4 x 31.6 mm with its lid. The Atom Matrix presses into the top, and the GY-906-DCI sensor is enclosed beside it, looking up through the top at a slight tilt. The model is parametric OpenSCAD (`dabwrong_shell.scad`). There are three printed parts:
 
 | Part | File | Print orientation |
 |---|---|---|
-| Base: Atom Matrix cradle, tilted sensor cup, wire groove | `stl/dabwrong_base.stl` | flat, as exported |
-| Sensor pod: holds the GY-906 board, tube points up | `stl/dabwrong_pod.stl` | upright, neck up |
-| Pod cap: pushes into the pod from below, wires out the middle | `stl/dabwrong_cap.stl` | flange down |
-| Drip hood: slips over the pod neck | `stl/dabwrong_hood.stl` | upright |
+| Shell: Atom pocket, sensor bay, tube boss | `stl/dabwrong_shell.stl` | top face down, as exported, no supports |
+| Lid: pushes into the bottom, its tube holds the sensor board up | `stl/dabwrong_lid.stl` | flat, as exported |
+| Hood: plugs into the socket on top and shades the lens | `stl/dabwrong_hood.stl` | rim down, as exported |
 
-![Assembly](renders/assembly-front-left.png)
+Pictures are in `renders/`: two assembled views, an exploded view, a cross-section through the middle, and all three parts laid out for printing.
 
-More renders are in [renders/](renders/): the assembly from three sides, a cross-section of the sensor pod, and all parts laid out.
+The first draft (desk base with a separate sensor pod) is kept in `old-desk-base/` for reference.
 
 ## How it fits together
 
-- The Atom Matrix sits in a cradle 55 mm from the sensor, tilted 30° toward you. Its LED grid stands 5.8 mm proud so it stays visible and is easy to pull out.
-- The cradle holds the Atom by its four corners only. All four sides are open between the corners, and the middle of the back is open too, so the USB-C and Grove ports are reachable whichever way you turn it.
-- The sensor pod sits in a cup on the base that leans it 12° away from the Atom. Aimed at the banger 60 mm above, the lens sits about 13 mm to the side of the banger's lowest point. A drip falling straight down from there misses the hood opening by about 4 mm and runs down the outside of the pod. That holds when the banger is centred over the aim point (find it by the peak reading).
-- The hood reaches 12 mm past the lens. It has an inner lip that sits on the pod neck and a small weep slot on its low side, so anything that does get in runs out instead of pooling on the lens. It is a separate part so you can clean or replace it.
-- Wiring: solder the 4-pin header pointing down (away from the tube). The Grove-to-female cable's jumper ends go through the slot in the cap, onto the pins, then the cap pushes in and holds the plugs and board up against the roof. The cable runs out of the cup, along the groove in the base and up to the Atom.
+- **Atom Matrix:** presses into a 24.4 mm pocket in the top and rests on a 2.5 mm ledge. It stands 3.8 mm proud, so the LED grid is visible and the button (under the grid) is easy to press. Four small crush ribs on the long walls hold it. Shave them with a knife if it's too tight. The middle of the ledge is open, so you can push the Atom out from below with the lid off.
+- **Ports:** there is a slot in the end wall for the USB-C plug and a slot in the inner wall toward the sensor for the Grove cable. Turn the Atom so its USB-C port faces the end wall. If your Atom's ports are on other faces, the slot positions are parameters (`usb_notch_w`, `grove_notch`).
+- **Sensor:** the board sits in the sensor bay with its tube in a bore through a boss that hangs from the top. The tube top sits 0.8 mm below the top surface. The tube leans 12° away from the Atom (`sensor_tilt`, 10 to 15).
+- **Lid:** a lip pushes into the open bottom of the shell. A small tube on the lid presses on the back of the sensor board and holds it up against the boss. The tube is hollow (7.5 mm inside), so it clears the sensor's pins.
+- **Hood:** plugs into a socket around the bore and rises 10 mm above the top. Its collar follows the top surface, so it sits flush. A small weep slot on the low side lets anything that gets in run out. Pull it off to clean it.
+- **Wiring:** to keep the box this small, solder the Grove wires straight to the sensor board's pads instead of fitting a header and female jumpers (those add about 12 mm of height). Cut the Grove cable to about 8 cm. The wires run under the board, through a pass at the bottom of the inner wall and up to the Atom's Grove port.
 
 ## Check with calipers before printing
 
-These are from listings and the TO-39 package standard, not from your board:
+These values come from listings and the TO-39 package standard, not from your board:
 
 | Value in the .scad | Default | Source |
 |---|---|---|
@@ -32,26 +32,21 @@ These are from listings and the TO-39 package standard, not from your board:
 | `can_h` | 20 mm | Not published for the DCI tube. Tinytronics gives 24 mm overall height including the board |
 | `atom_w`, `atom_h` | 24 x 13.8 mm | M5Stack Atom Matrix docs |
 
-The pod pocket is round and oversized, so the board fits even if the tube is off-centre on it by up to 2.5 mm (`can_max_offset`). A shorter tube just sits a bit lower in the bore, which still stays clear of the 5° view.
+The box height follows `can_h`, so set it to your measured tube height and re-export. The console prints the box size and the lens height.
 
-Other knobs: `sensor_tilt` (10 to 15), `boss_h` (lifts the lens; the console prints the lens height, about 55 mm by default), `cradle_tilt`, `sep`, `atom_fit`. If you solder the Grove wires straight to the board instead of using the header, set `plug_cavity = 6` and the pod gets 11 mm shorter.
+Other knobs: `pocket_depth` (how far the Atom sits in), `atom_fit`, `under_clear` (room under the board for wires), `riser_h` (a solid plinth under the lid that lifts the whole box, if the lens ends up more than 7 cm below the banger).
 
-Export one part: `openscad -o dabwrong_pod.stl -D 'part="pod"' dabwrong_housing.scad` (parts: base, pod, cap, hood, assembly, plate).
+Export one part: `openscad -o dabwrong_shell.stl -D 'part="shell"' dabwrong_shell.scad` (parts: shell, lid, hood, assembly, section, plate).
 
-## Material and heat
+## Placement, material and heat
 
-- Print the pod and hood in **ASA** (softens around 100 °C) if you can. **PETG** (around 80 °C) is fine for the base and cradle and probably fine for the pod at 5 to 7 cm. Avoid PLA (around 60 °C).
-- The hood tip is the closest part to the banger. If it ever goes soft or glossy, swap it for a short metal sleeve that slides over the 14.2 mm neck.
-- Keep the torch flame pointed away from the device. The Atom is rated 0 to 60 °C and the sensor -40 to 85 °C.
-- Melexis warns that heat gradients across the sensor can cause reading errors, especially on narrow-view versions like the DCI. The pod and hood keep rising hot air and radiated heat off the can, so let it settle for a minute after you move it.
+- **Placement:** the lens is about 31 mm above the desk. Aim for 5 to 7 cm between the lens and the bottom of the banger, with the lens just off to the side of the banger's lowest point, so drips fall past the hood rather than into it. Find the aim point by watching for the peak reading.
+- **Material:** print in ASA (softens around 100 °C) or PETG (around 80 °C). Avoid PLA, which softens around 60 °C. Use 3 or 4 walls and 20% infill.
+- **Heat:** the Atom now sits right next to the sensor, under the heat. The Atom is rated 0 to 60 °C and the sensor's own body 85 °C. The inner wall keeps them apart, but watch the firmware's head-too-hot warning in the first sessions. If it trips, move the box further from the banger.
+- **Accuracy:** small field-of-view sensors are sensitive to their own body heating unevenly (Melexis datasheet), so let the box warm up with the rig for a minute before trusting the reading, and calibrate against an IR gun as the main docs describe.
 
-## Print settings (suggested)
+## Not yet done
 
-0.2 mm layers, 4 walls, 25 to 30% infill, no supports. Inside the pod roof there is one flat bridge about 27 mm across; most printers manage it, otherwise add support for that surface only. Stick four 10 mm rubber bumpers in the recesses under the base. Raise `atom_fit` to 0.45 if the Atom is too tight, and print the hood with `hood_fit` 0.4 for ASA, which shrinks a little.
-
-## Compared with the original brief
-
-- The drip hood is printed, not an aluminium tube. A metal sleeve over the neck is the fallback if it softens.
-- The sensor sits on the desk base directly under the banger, so there is no gooseneck arm yet. Moving the base moves the aim; mark its spot on the desk to keep one calibration valid.
-- Not modelled yet: a silicone cap for between sessions, room for the optional buzzer, cable strain relief and a power bank.
-- The Matrix's button is under the LED grid, which stays exposed, so pressing the face still works.
+- Nothing has been printed. Fit, tolerances and the tube height are untested.
+- No mount or arm. The box stands on the desk.
+- No room for the optional buzzer or a battery.
