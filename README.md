@@ -163,7 +163,7 @@ About an hour, most of it soldering and the first flash.
 5. **Add it to Home Assistant.** It's discovered as DabWrong. Allow it to perform Home Assistant actions, so the ready and dunk events arrive.
 6. **Place and calibrate it** once per banger, against an IR gun or a thermocouple.
 
-The [build guide](docs/build-guide.md) walks through each step.
+The [build guide](docs/build-guide.md) walks through each step, from the parts list to the first reading, with a [wiring diagram](docs/images/wiring.svg) for both boards.
 
 ## Specifications
 
