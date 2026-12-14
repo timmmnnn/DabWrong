@@ -45,17 +45,17 @@ Costs, a backup sensor and what to avoid are in the [bill of materials](../hardw
 
 1. **Check the lens.** The 5° DCI part has a long black tube on top of the sensor. A short, flat metal can is a wide-angle part. It sees far more than the banger floor at this distance and reads low, so it won't work here.
 2. **Check the power.** Most GY-906 boards have a small 3.3 V regulator and take 3 to 5 V on VIN, and DabWrong feeds VIN from the Grove port's 5 V. If your board's listing says 3.3 V only, take power from the Atom's 3V3 header pin instead of the red Grove wire.
-3. **Measure the tube height** with calipers, from the board to the top of the tube. The printed shell is sized around it, so you need this before you print.
+3. **Measure the tube height** with calipers, from the top of the board to the end of the black tube. The printed shell is sized around it, so you need this before you print.
 
 ## 2. Print the housing
 
 Start the print now, so it runs while you solder and flash.
 
-1. Open [hardware/housing/dabwrong_shell.scad](../hardware/housing/dabwrong_shell.scad) in OpenSCAD, set `can_h` to the tube height you measured, and check `pcb_l`, `pcb_w` and `bore_d` against your board. The defaults come from listings, not from a real board.
-2. Export the shell, lid and hood, or use the ready-made files in [hardware/housing/stl](../hardware/housing/stl/) if your measurements match the defaults.
-3. Print in **ASA or PETG**, with 3 or 4 walls and 20% infill. PLA softens around 60 °C, which is too close to a hot banger.
+1. Measure the parts the [print guide](print-guide.md#1-measure-before-you-print) lists: the tube height, the tube's widest point, and the board's length and width. The model's defaults come from listings, not from a real board.
+2. If your numbers differ from the defaults, make new STL files with your values, as the print guide shows. If they match, use the ready-made files in [hardware/housing/stl](../hardware/housing/stl/).
+3. Print in **PETG or ASA**, never PLA, which softens around 60 °C. Print the shell first and test the Atom and the sensor in it before you print the lid and hood.
 
-The [housing notes](../hardware/housing/) explain every value and how the parts fit. A full print guide with slicer settings and a fit check is coming soon ([pull request #7](https://github.com/timmmnnn/DabWrong/pull/7)).
+The [print guide](print-guide.md) has the slicer settings and what to do if a part is tight or loose. The [housing notes](../hardware/housing/) explain how the parts fit together.
 
 ## 3. Solder the cable
 
@@ -134,8 +134,9 @@ If the sensor isn't found, the most likely cause is SDA and SCL the wrong way ro
 3. Add the [dashboard](../homeassistant/dashboard.yaml) and the [phone alert automation](../homeassistant/automations.yaml).
 4. Install the [calibration package](../homeassistant/packages/dabwrong_calibration.yaml), which the dashboard's guided calibration uses.
 5. Set your target temperature and ready window. The defaults are 250 °C and plus or minus 8 °C.
+6. Optional: install the [session log](home-assistant.md#session-log) package, which records how long each session took to reach the ready window, its peak and how long it stayed there.
 
-[Home Assistant setup](home-assistant.md) covers every setting, readout and event, and how to add the dashboard and package. A session log, which records how long each session took to reach the ready window, is coming soon ([pull request #9](https://github.com/timmmnnn/DabWrong/pull/9)).
+[Home Assistant setup](home-assistant.md) covers every setting, readout and event, and how to add the dashboard and packages.
 
 ## 6. Assemble the housing
 
@@ -145,7 +146,7 @@ If the sensor isn't found, the most likely cause is SDA and SCL the wrong way ro
 4. **Atom.** Plug the Grove cable into the Atom, then press the Atom into the top pocket with its USB-C port facing the slot in the end wall. If it's too tight, shave the small crush ribs with a knife.
 5. **Hood.** Plug the hood into the socket around the lens. Its weep slot goes on the low side.
 
-Nobody has printed the shell yet, so fit is untested. If something doesn't fit, the values to change are in the [housing notes](../hardware/housing/). The AtomS3 has the same 24 mm footprint as the Matrix, but nobody has test-fitted it in the shell either.
+The [print guide](print-guide.md#5-assemble) has the same steps and how to take it apart. Nobody has printed the shell yet, so fit is untested. If something doesn't fit, the [fit table](print-guide.md#4-fit) says what to change. The AtomS3 has the same 24 mm footprint as the Matrix, but nobody has test-fitted it in the shell either.
 
 ## 7. Place it under the rig
 
