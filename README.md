@@ -83,6 +83,21 @@ The box sits on the desk with its lens 5 to 7 cm below the banger floor. The sen
 
 Press the face of the Atom Matrix to stop a flash or the buzzer, or hold it for a second to turn the buzzer on or off. More in [everyday use](docs/usage.md).
 
+## Prefer a screen? Use an AtomS3
+
+<p align="center">
+  <img src="docs/images/atoms3-screens.png" alt="Eight AtomS3 screens: Idle in grey, Heating in blue at 182 degrees, Cooling in red at 334, Almost in amber at 268, Ready flashing green at 252, Ready at 249 with a green band, the dunk alarm in cyan, and a purple Sensor hot warning" width="100%">
+</p>
+
+If you have an M5Stack AtomS3 (the one with the 0.85" screen), flash [firmware/dabwrong-atoms3.yaml](firmware/dabwrong-atoms3.yaml) instead. The screen shows the live temperature in big digits, the state in a coloured band across the top, your target, and a gauge with the ready window marked in green. It says Heating or Too cool, Cooling or Too hot depending on which way the temperature is moving, and Almost when you're within 15 °C of the window.
+
+It's the same firmware underneath, with the same device name and entities, so the dashboard and automation work with either board. On the AtomS3, LED alerts turns the screen on or off and LED brightness sets the screen brightness.
+
+- **Wiring:** the same Grove cable. On the AtomS3, yellow is G2 (SDA) and white is G1 (SCL).
+- **Flashing:** keep `dabwrong-atoms3.yaml` next to `dabwrong.yaml`, since it builds on it, then run `esphome run firmware/dabwrong-atoms3.yaml`. In Home Assistant's ESPHome builder, put both files in the esphome folder.
+- **Button:** press the screen to stop a flash or the buzzer, or hold it for a second to turn the buzzer on or off. An optional buzzer goes between G5 and GND.
+- **Heat:** M5Stack rates the AtomS3 to 40 °C, lower than the Atom Matrix, so keep it well clear of the banger. It has the same 24 mm footprint as the Matrix, but nobody has test-fitted it in the printed shell yet.
+
 ## On your phone
 
 <p align="center">

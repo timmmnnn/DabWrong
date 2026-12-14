@@ -1,0 +1,231 @@
+# DabWrong for the M5Stack AtomS3 (the one with the 0.85" screen) + MLX90614-DCI (5°)
+# on the Grove port. The screen shows the live temperature, your target and a clear
+# heating / ready / cooling state.
+#
+# Everything else comes from dabwrong.yaml: the sensor maths, the ready logic, the dunk
+# alarm and every Home Assistant setting. The device has the same name and entities, so
+# the dashboard and automation in homeassistant/ work with either board.
+# Keep this file next to dabwrong.yaml (in Home Assistant: both in /config/esphome/).
+# Checked with ESPHome 2026.11.3.
+#
+# On this board the Matrix entities mean:
+#   LED alerts      screen on or off
+#   LED brightness  screen brightness
+
+substitutions:
+  buzzer_pin: GPIO5     # optional passive buzzer on the header, between G5 and GND
+  trend_band: "0.3"     # °C per second: rising or falling faster than this counts as moving
+
+packages:
+  dabwrong: !include dabwrong.yaml
+
+esp32:
+  board: m5stack-atoms3   # ESP32-S3
+  framework:
+    type: esp-idf
+
+# ---------- Hardware: M5Stack AtomS3 ----------
+# Grove port: yellow G2 = SDA, white G1 = SCL. If the sensor isn't found, swap these two.
+i2c:
+  sda: GPIO2
+  scl: GPIO1
+
+# The front of the AtomS3 is the button (G41)
+binary_sensor:
+  - id: !extend front_button
+    pin:
+      number: GPIO41
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+
+  # Shown as a small dot in the corner of the screen
+  - platform: status
+    id: ha_link
+    internal: true
+
+# No LED grid on this board: the screen takes its place
+light:
+  - id: !remove matrix
+
+  - platform: monochromatic
+    id: backlight
+    internal: true
+    output: backlight_pwm
+    default_transition_length: 250ms
+    restore_mode: ALWAYS_OFF
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO16
+
+script:
+  # Same id as the Matrix version, so the LED alerts switch and the LED brightness
+  # number drive the screen instead of the grid
+  - id: !remove update_led
+  - id: update_led
+    mode: restart
+    then:
+      - if:
+          condition:
+            switch.is_on: led_on
+          then:
+            - light.turn_on:
+                id: backlight
+                brightness: !lambda 'return id(led_brightness).state / 100.0f;'
+          else:
+            - light.turn_off: backlight
+
+globals:
+  - id: trend              # smoothed °C per second, + heating, - cooling
+    type: float
+    initial_value: '0'
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          static float last = NAN;
+          const float t = id(surface_c);
+          if (std::isnan(t) || std::isnan(last)) id(trend) = 0;
+          else id(trend) = 0.6f * id(trend) + 0.4f * (t - last);
+          last = t;
+
+# ---------- Screen: 128 x 128 GC9107 ----------
+spi:
+  clk_pin: GPIO17
+  mosi_pin: GPIO21
+
+# Brand type, from Google Fonts at build time. Only the glyphs the screen uses.
+font:
+  - file:
+      type: gfonts
+      family: JetBrains Mono
+      weight: 700
+    id: font_temp
+    size: 40
+    glyphs: "0123456789-°"
+
+  - file:
+      type: gfonts
+      family: Unbounded
+      weight: 800
+    id: font_state
+    size: 13
+    glyphs: " ABCDEGHIKLMNORSTUY"
+
+  - file:
+      type: gfonts
+      family: Figtree
+      weight: 600
+    id: font_small
+    size: 13
+    glyphs: " 0123456789-.°±CHORSTaeghnorstu"
+
+display:
+  - platform: mipi_spi
+    id: screen
+    model: M5STACK-ATOMS3
+    update_interval: 250ms
+    lambda: |-
+      // Brand colours (brand/README.md)
+      const Color c_black(0x12, 0x13, 0x17);
+      const Color c_white(0xF4, 0xF6, 0xF8);
+      const Color c_muted(0x8A, 0x90, 0x9A);
+      const Color c_track(0x2A, 0x2D, 0x35);
+      const Color c_blue(0x0A, 0x5A, 0xFF);
+      const Color c_green(0x19, 0xE0, 0x5A);
+      const Color c_amber(0xFF, 0x8A, 0x00);
+      const Color c_red(0xFF, 0x2A, 0x1F);
+      const Color c_cyan(0x00, 0xC8, 0xFF);
+      const Color c_purple(0xB4, 0x00, 0xFF);
+
+      const uint32_t now = millis();
+      const bool blink = ((now / 250) % 2) == 0;
+      const int z = id(zone);
+      const float t = id(surface_c);
+      const float target = id(target_temp).state;
+      const float tol = id(tolerance).state;
+      const float head = id(head_temp).state;
+      const bool head_hot = !std::isnan(head) && head > ${head_max};
+      const bool have_t = !std::isnan(t);
+
+      it.fill(c_black);
+
+      // Dunk alarm: the whole screen flashes cyan
+      if ((int32_t) (id(dunk_until) - now) > 0) {
+        const Color bg = blink ? c_cyan : c_black;
+        const Color fg = blink ? c_black : c_cyan;
+        it.fill(bg);
+        it.print(64, 36, id(font_state), fg, TextAlign::CENTER, "DUNK TIME");
+        if (have_t) it.printf(64, 76, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        return;
+      }
+
+      // Pick the words and the colour for the state
+      const float tr = id(trend);
+      const char *label;
+      Color accent;
+      bool dark_band = false;   // white text on the blue and red bands
+      if (!have_t) {
+        label = "NO READING"; accent = c_muted;
+      } else if (z <= 0) {
+        label = "IDLE"; accent = c_muted;
+      } else if (z == 1) {
+        label = tr < -${trend_band} ? "TOO COOL" : "HEATING"; accent = c_blue; dark_band = true;
+      } else if (z == 2) {
+        label = "READY"; accent = c_green;
+      } else {
+        const float over = t - (target + tol);
+        const bool rising = tr > ${trend_band};
+        if (over <= ${nearly_band}) { label = rising ? "TOO HOT" : "ALMOST"; accent = c_amber; }
+        else { label = rising ? "TOO HOT" : "COOLING"; accent = c_red; dark_band = true; }
+      }
+
+      // Ready: the screen flashes green for a while after the alert, then stays on a green band
+      const bool flashing = z == 2 && (int32_t) (id(flash_until) - now) > 0;
+      Color ink = c_white;
+      if (flashing && blink) {
+        it.fill(c_green);
+        ink = c_black;
+      }
+
+      // State band across the top
+      if (!(flashing && blink)) it.filled_rectangle(0, 0, 128, 26, accent);
+      const Color band_ink = dark_band ? c_white : c_black;
+      it.print(64, 13, id(font_state), (flashing && blink) ? c_black : band_ink, TextAlign::CENTER, label);
+
+      // Home Assistant link: a small dot in the top right corner
+      it.filled_circle(121, 6, 2, id(ha_link).state ? band_ink : c_track);
+
+      // Big live temperature
+      if (have_t) it.printf(64, 58, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
+      else it.print(64, 58, id(font_temp), c_muted, TextAlign::CENTER, "--");
+
+      // Target, or a warning when the sensor itself is too hot
+      if (head_hot) {
+        if (blink) it.print(64, 89, id(font_small), (flashing && blink) ? c_black : c_purple, TextAlign::CENTER, "Sensor hot");
+      } else {
+        it.printf(64, 89, id(font_small), (flashing && blink) ? c_black : c_muted, TextAlign::CENTER,
+                  "Target %.0f° ±%.0f", target, tol);
+      }
+
+      // Gauge: idle point on the left, far too hot on the right, ready window in green
+      const float lo = ${idle_below};
+      const float hi = target + tol + ${hot_span};
+      const int x0 = 8, x1 = 120, y = 108, h = 8;
+      auto xpos = [&](float v) {
+        float f = (v - lo) / std::max(hi - lo, 1.0f);
+        f = std::min(std::max(f, 0.0f), 1.0f);
+        return x0 + (int) roundf(f * (x1 - x0));
+      };
+      it.filled_rectangle(x0, y, x1 - x0, h, (flashing && blink) ? c_black : c_track);
+      const int w0 = xpos(target - tol), w1 = xpos(target + tol);
+      it.filled_rectangle(w0, y, std::max(w1 - w0, 2), h, (flashing && blink) ? c_black : Color(0x0E, 0x5C, 0x2C));
+      if (have_t && z > 0) {
+        const int xn = xpos(t);
+        it.filled_rectangle(x0, y, std::max(xn - x0, 1), h, (flashing && blink) ? c_black : accent);
+        it.filled_rectangle(xn - 1, y - 4, 3, h + 8, ink);
+      }
