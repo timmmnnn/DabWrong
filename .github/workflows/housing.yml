@@ -1,0 +1,59 @@
+# Renders the housing STLs from the OpenSCAD source on every change to it,
+# checks them (closed and manifold, flat on the bed, no parts colliding when
+# assembled) and fails if the committed STLs no longer match the source.
+# The fresh STLs are attached to each run as an artifact.
+name: Housing print files
+
+on:
+  push:
+    paths:
+      - "hardware/housing/*.scad"
+      - "hardware/housing/stl/**"
+      - "tools/housing/**"
+      - ".github/workflows/housing.yml"
+  pull_request:
+    paths:
+      - "hardware/housing/*.scad"
+      - "hardware/housing/stl/**"
+      - "tools/housing/**"
+      - ".github/workflows/housing.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: housing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export:
+    name: Render and check the STLs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install OpenSCAD and the mesh checker
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends openscad
+          pip install "trimesh>=4" numpy scipy
+
+      - name: Render and check
+        env:
+          OUT: ${{ runner.temp }}/stl
+          COMPARE: hardware/housing/stl
+        run: tools/housing/export.sh
+
+      - name: Upload the STLs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: dabwrong-housing-stl
+          path: ${{ runner.temp }}/stl/*.stl
+          if-no-files-found: ignore

@@ -4,7 +4,7 @@ About an hour, most of it soldering and the first flash.
 
 ## 1. Prepare the sensor board
 
-- Solder the 4-pin header to the GY-906-DCI board, pins pointing away from the lens.
+- Solder the 4-pin header to the GY-906-DCI board, pins pointing away from the lens. If you're building it into the printed housing, skip the header and solder the Grove wires straight to the pads instead, as the [print guide](print-guide.md#5-assemble) describes.
 - Check the lens is the long black tube (the 5° DCI part). A short metal can is a wide-angle part and won't work at this distance.
 - Optional: slide the board into a 10 mm aluminium tube so the tube sticks out 5 to 10 mm past the lens.
 
