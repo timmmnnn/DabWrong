@@ -7,6 +7,8 @@
 
 # DabWrong
 
+[![Firmware build](https://github.com/timmmnnn/DabWrong/actions/workflows/firmware.yml/badge.svg)](https://github.com/timmmnnn/DabWrong/actions/workflows/firmware.yml)
+
 A low-cost, DIY infrared thermometer that sits under the banger of a glass rig and tells you, without touching anything, when the banger has cooled to the temperature you want. It does the same core job as commercial IR dab thermometers (competitor devices), built from off-the-shelf parts and running on ESPHome, with every setting in Home Assistant.
 
 **Status:** v0.1, design stage. Firmware written and checked with ESPHome 2026.11.3; first hardware build and calibration next. See [ROADMAP.md](ROADMAP.md).

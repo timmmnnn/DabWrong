@@ -1,0 +1,68 @@
+# Compiles the ESPHome firmware on every push and pull request, so a change
+# that breaks the build shows up before anyone flashes it.
+# It uses dummy secrets made on the fly: no real Wi-Fi or API values are needed or stored.
+name: Firmware build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ESPHOME_VERSION: "2026.11.3"
+
+jobs:
+  compile:
+    name: Compile firmware/dabwrong.yaml
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Cache the ESP32 toolchain and build files
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.platformio
+            firmware/.esphome
+          key: esphome-${{ env.ESPHOME_VERSION }}-${{ hashFiles('firmware/dabwrong.yaml') }}
+          restore-keys: |
+            esphome-${{ env.ESPHOME_VERSION }}-
+
+      - name: Install ESPHome ${{ env.ESPHOME_VERSION }}
+        run: pip install "esphome==${ESPHOME_VERSION}"
+
+      - name: Make dummy secrets
+        working-directory: firmware
+        run: |
+          cat > secrets.yaml <<'SECRETS'
+          # Placeholder values for the build check only. Not real credentials.
+          wifi_ssid: "ci-dummy-network"
+          wifi_password: "ci-dummy-password"
+          dab_api_key: "Y2ktZHVtbXkta2V5LW5vdC1hLXJlYWwtc2VjcmV0ISE="
+          SECRETS
+
+      - name: Check the config
+        working-directory: firmware
+        run: esphome config dabwrong.yaml > /dev/null
+
+      - name: Compile
+        working-directory: firmware
+        run: esphome compile dabwrong.yaml
+
+      - name: Firmware size
+        working-directory: firmware
+        run: |
+          bin=$(find .esphome/build -name 'firmware.factory.bin' -o -name 'firmware.bin' | head -n 1)
+          echo "Built $bin ($(du -h "$bin" | cut -f1))" >> "$GITHUB_STEP_SUMMARY"
