@@ -99,7 +99,7 @@ If no port shows up, or the page never asks for Wi-Fi, [browser install](web-ins
 
 ### Atom Matrix with your own ESPHome
 
-1. In the ESPHome dashboard, or ESPHome Device Builder in Home Assistant, create a device and replace its YAML with [firmware/dabwrong.yaml](../firmware/dabwrong.yaml).
+1. In the ESPHome dashboard, or ESPHome Device Builder in Home Assistant, create a device and replace its YAML with [firmware/dabwrong.yaml](../firmware/dabwrong.yaml). Put [firmware/dabwrong_logic.h](../firmware/dabwrong_logic.h) in the same folder (in Home Assistant, `/config/esphome/`): it holds the ready, alert and dunk logic that the YAML calls.
 2. Add `wifi_ssid`, `wifi_password` and `dab_api_key` to your ESPHome secrets. [firmware/secrets.example.yaml](../firmware/secrets.example.yaml) shows the names. Make the API key with `openssl rand -base64 32`, or let the dashboard make one.
 3. Install with "Plug into this computer", or from the command line:
 
@@ -113,7 +113,7 @@ Later updates go over Wi-Fi.
 
 The browser installer is for the Atom Matrix only, so the AtomS3 is flashed from ESPHome.
 
-1. Put [firmware/dabwrong-atoms3.yaml](../firmware/dabwrong-atoms3.yaml) **and** [firmware/dabwrong.yaml](../firmware/dabwrong.yaml) side by side in your ESPHome folder, since the AtomS3 file builds on the other one.
+1. Put [firmware/dabwrong-atoms3.yaml](../firmware/dabwrong-atoms3.yaml), [firmware/dabwrong.yaml](../firmware/dabwrong.yaml) **and** [firmware/dabwrong_logic.h](../firmware/dabwrong_logic.h) side by side in your ESPHome folder, since the AtomS3 file builds on the other two.
 2. Add the same three secrets as above.
 3. Install over USB-C:
 

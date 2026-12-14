@@ -1,0 +1,255 @@
+// DabWrong decision logic: which state the banger is in, when to alert, the dunk alarm,
+// the demo mode's simulated banger and what the LEDs and screen show for each state.
+//
+// The firmware's lambdas call these functions, and tests/ runs them on a computer
+// (tests/run.sh, and the Firmware build check on GitHub). Nothing here touches the
+// hardware, ESPHome or Home Assistant, so a change to the logic can be tested
+// before anyone flashes it.
+//
+// Keep this file next to dabwrong.yaml: ESPHome copies it into the build from
+// the esphome: includes: list.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace dabwrong {
+
+// ---------- States ----------
+// The zone global in dabwrong.yaml holds one of these.
+enum Zone : int {
+  ZONE_UNKNOWN = -1,  // no reading yet since boot (or demo mode just turned off)
+  ZONE_IDLE = 0,      // below the idle point
+  ZONE_BELOW = 1,     // above idle, below the ready window
+  ZONE_READY = 2,     // inside the ready window
+  ZONE_TOO_HOT = 3,   // above the ready window
+};
+
+// Index of the "Alert when" select's options, in order.
+enum AlertWhen : int {
+  ALERT_COOLING_DOWN = 0,
+  ALERT_HEATING_UP = 1,
+  ALERT_BOTH = 2,
+};
+
+// What the State text sensor shows for each zone.
+inline const char *zone_name(int zone) {
+  switch (zone) {
+    case ZONE_BELOW: return "Below target";
+    case ZONE_READY: return "Ready";
+    case ZONE_TOO_HOT: return "Too hot";
+    default: return "Idle";
+  }
+}
+
+// The zone for a reading with no hysteresis.
+inline int classify(float t, float target, float tol, float idle_below) {
+  if (t < idle_below) return ZONE_IDLE;
+  if (t < target - tol) return ZONE_BELOW;
+  if (t <= target + tol) return ZONE_READY;
+  return ZONE_TOO_HOT;
+}
+
+// The zone for a reading given the zone it was in, so it doesn't flicker at a boundary:
+// it stays Ready until the reading is more than h outside the window, and stays Idle
+// until the reading is h above the idle point.
+inline int next_zone(int prev, float t, float target, float tol, float idle_below, float h) {
+  int z = classify(t, target, tol, idle_below);
+  if (prev == ZONE_READY && t >= target - tol - h && t <= target + tol + h) z = ZONE_READY;
+  if (prev == ZONE_IDLE && z == ZONE_BELOW && t < idle_below + h) z = ZONE_IDLE;
+  return z;
+}
+
+// Whether moving from prev into z should sound the ready alert, for the "Alert when" setting.
+// Coming down from Too hot counts as cooling, coming up from Idle or Below as heating.
+// No alert for the first reading after boot (prev unknown).
+inline bool ready_alert_due(int prev, int z, int alert_when) {
+  if (z != ZONE_READY || prev == ZONE_READY || prev < 0) return false;
+  const bool cooling = prev == ZONE_TOO_HOT;
+  const bool heating = prev == ZONE_BELOW || prev == ZONE_IDLE;
+  return (alert_when == ALERT_COOLING_DOWN && cooling) || (alert_when == ALERT_HEATING_UP && heating) ||
+         alert_when == ALERT_BOTH;
+}
+
+// ---------- One reading ----------
+struct Settings {
+  float target;      // Target temperature
+  float tolerance;   // Ready window (plus or minus)
+  float idle_below;  // idle point
+  float hysteresis;
+  float dunk_temp;   // Dunk alarm temperature
+  int alert_when;    // AlertWhen
+};
+
+// The device's memory between readings (the zone and session_hot globals).
+struct Memory {
+  int zone = ZONE_UNKNOWN;
+  bool session_hot = false;  // the banger reached the ready window: the dunk alarm is armed
+};
+
+// What a reading asks the firmware to do.
+struct Outcome {
+  bool dunk = false;         // the banger cooled below the dunk temperature: sound the dunk alarm (if it's on)
+  bool changed = false;      // the zone changed: publish zone_name(mem.zone)
+  bool stop_flash = false;   // left Ready: stop the ready flash
+  bool ready_alert = false;  // arrived in Ready the way "Alert when" asks for
+};
+
+// Runs one reading through the logic and updates mem. A reading that isn't a number
+// (sensor missing or not answering) changes nothing.
+//
+// The dunk alarm arms once the reading reaches the bottom of the ready window, fires
+// once when it then drops below the dunk temperature, and disarms. It disarms even
+// when the Dunk alarm switch is off, so turning it on mid-cool-down doesn't fire late.
+inline Outcome evaluate(Memory &mem, float t, const Settings &s) {
+  Outcome out;
+  if (std::isnan(t)) return out;
+
+  if (t >= s.target - s.tolerance) mem.session_hot = true;
+  if (mem.session_hot && t < s.dunk_temp) {
+    mem.session_hot = false;
+    out.dunk = true;
+  }
+
+  const int prev = mem.zone;
+  const int z = next_zone(prev, t, s.target, s.tolerance, s.idle_below, s.hysteresis);
+  if (z == prev) return out;
+  mem.zone = z;
+  out.changed = true;
+  out.stop_flash = z != ZONE_READY;
+  out.ready_alert = ready_alert_due(prev, z, s.alert_when);
+  return out;
+}
+
+// ---------- Sensor maths ----------
+// The sensor runs at emissivity 1.0. This corrects a reading in software for the
+// Emissivity setting, using the sensor head's own temperature, so the setting can be
+// changed live. Returns the reading unchanged when there's nothing to correct with.
+inline float correct_emissivity(float x, float e, float ambient) {
+  if (std::isnan(e) || e <= 0.1f || e >= 0.999f || std::isnan(ambient)) return x;
+  const float tm = x + 273.15f;
+  const float ta = ambient + 273.15f;
+  const float t4 = (powf(tm, 4) - (1.0f - e) * powf(ta, 4)) / e;
+  if (t4 > 0) return powf(t4, 0.25f) - 273.15f;
+  return x;
+}
+
+// ---------- Demo mode ----------
+// A simulated banger, stepped every dt seconds: heat-up past the window to the peak,
+// a few seconds at the peak, cool to the target, hold in the ready window for 20 s,
+// cool to room temperature, rest 10 s, then again.
+enum DemoPhase : int {
+  DEMO_HEAT = 0,
+  DEMO_PEAK = 1,
+  DEMO_COOL_TO_TARGET = 2,
+  DEMO_HOLD = 3,
+  DEMO_COOL_DOWN = 4,
+  DEMO_REST = 5,
+};
+
+struct Demo {
+  float t;            // the simulated surface temperature
+  int phase;          // DemoPhase
+  uint32_t phase_ms;  // millis() when the phase started
+};
+
+inline Demo demo_start(float room, uint32_t now) { return Demo{room, DEMO_HEAT, now}; }
+
+inline void demo_step(Demo &d, uint32_t now, float dt, float room, float target, float tol, float overshoot) {
+  const float peak = target + tol + overshoot;
+  const float in_phase = (now - d.phase_ms) / 1000.0f;  // unsigned maths, so millis() wrapping is fine
+  float t = d.t;
+  int p = d.phase;
+  auto next = [&](int phase) {
+    p = phase;
+    d.phase_ms = now;
+  };
+  switch (p) {
+    case DEMO_HEAT:  // torch on: a fast rise toward a little past the peak
+      t += (peak + 40.0f - t) * (1.0f - expf(-dt / 10.0f));
+      if (t >= peak) { t = peak; next(DEMO_PEAK); }
+      break;
+    case DEMO_PEAK:  // torch off: a moment at the peak
+      if (in_phase >= 4.0f) next(DEMO_COOL_TO_TARGET);
+      break;
+    case DEMO_COOL_TO_TARGET:
+      t = room + (t - room) * expf(-dt / 35.0f);
+      if (t <= target) { t = target; next(DEMO_HOLD); }
+      break;
+    case DEMO_HOLD:  // holding in the ready window, with a little wobble
+      t = target + std::min(1.5f, tol * 0.5f) * sinf(in_phase * 0.8f);
+      if (in_phase >= 20.0f) next(DEMO_COOL_DOWN);
+      break;
+    case DEMO_COOL_DOWN:  // cooling down to room temperature
+      t = room + (t - room) * expf(-dt / 35.0f);
+      if (t <= room + 12.0f) next(DEMO_REST);
+      break;
+    default:  // resting, then the next cycle
+      t = room + (t - room) * expf(-dt / 5.0f);
+      if (in_phase >= 10.0f) { t = room; next(DEMO_HEAT); }
+      break;
+  }
+  d.t = t;
+  d.phase = p;
+}
+
+// ---------- Atom Matrix LED grid ----------
+// How many of the 25 LEDs the bar lights below or above the ready window, and whether
+// the too-hot bar is amber ("nearly there") rather than red.
+struct Bar {
+  int lit;     // 1 to 25
+  bool amber;  // too hot, but within nearly_band of the window
+};
+
+inline Bar led_bar(int zone, float t, float target, float tol, float idle_below, float nearly_band,
+                   float hot_span) {
+  float f;
+  bool amber = false;
+  if (zone == ZONE_BELOW) {
+    // Below target: fills as it heats toward the window
+    const float hi = target - tol;
+    f = (t - idle_below) / std::max(hi - idle_below, 1.0f);
+  } else {
+    // Too hot: empties as it cools; amber when nearly there
+    const float over = t - (target + tol);
+    f = over / hot_span;
+    amber = over <= nearly_band;
+  }
+  int lit = (int) ceilf(f * 25.0f);
+  if (lit < 1) lit = 1;
+  if (lit > 25) lit = 25;
+  return Bar{lit, amber};
+}
+
+// ---------- AtomS3 screen ----------
+// Smoothed rate of change in °C per second, updated once a second: + heating, - cooling.
+inline float next_trend(float trend, float t, float last) {
+  if (std::isnan(t) || std::isnan(last)) return 0;
+  return 0.6f * trend + 0.4f * (t - last);
+}
+
+enum Accent : int { ACCENT_MUTED, ACCENT_BLUE, ACCENT_GREEN, ACCENT_AMBER, ACCENT_RED };
+
+struct ScreenState {
+  const char *label;  // the words in the band across the top
+  Accent accent;      // the band's colour
+  bool dark_band;     // white text on the band (blue and red) rather than black
+};
+
+// The screen's state words. Below the window it reads HEATING, or TOO COOL when the
+// banger is cooling down; above it, COOLING (or ALMOST within nearly_band of the window),
+// or TOO HOT while it's still heating up.
+inline ScreenState screen_state(int zone, float t, float target, float tol, float trend, float trend_band,
+                                float nearly_band) {
+  if (std::isnan(t)) return {"NO READING", ACCENT_MUTED, false};
+  if (zone <= ZONE_IDLE) return {"IDLE", ACCENT_MUTED, false};
+  if (zone == ZONE_BELOW) return {trend < -trend_band ? "TOO COOL" : "HEATING", ACCENT_BLUE, true};
+  if (zone == ZONE_READY) return {"READY", ACCENT_GREEN, false};
+  const float over = t - (target + tol);
+  const bool rising = trend > trend_band;
+  if (over <= nearly_band) return {rising ? "TOO HOT" : "ALMOST", ACCENT_AMBER, false};
+  return {rising ? "TOO HOT" : "COOLING", ACCENT_RED, true};
+}
+
+}  // namespace dabwrong
