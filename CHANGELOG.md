@@ -2,18 +2,29 @@
 
 ## Unreleased
 
-- Firmware updates in Home Assistant: devices installed from the browser installer check the latest GitHub release every 6 hours and Home Assistant offers it as a Firmware update with an Install button. Each release now also builds the AtomS3 (firmware/dabwrong-atoms3-web.yaml), and the install page's manifest carries both boards with the OTA file and its MD5. Builds from your own dabwrong.yaml or dabwrong-atoms3.yaml don't check for updates. The build check now compiles the AtomS3 shared build too and tests the update manifest.
+## 0.3.0 (2026-12-14)
+
+Not yet tried on real hardware. Every board config compiles in the build check, but nothing has been flashed to an Atom Matrix or AtomS3 with a sensor fitted, and the housing hasn't been printed.
+
 - Demo mode: a switch in Home Assistant that plays a simulated heat-up, hold and cool-down through the same logic as the sensor, so the grid, alerts, dunk alarm and dashboard can be tried before the sensor is fitted. Off by default and after every restart, works with no sensor, and marked as demo on the grid, the AtomS3 screen, the dashboard and the ready and dunk events (`demo` in the event data).
+- AtomS3 support: firmware/dabwrong-atoms3.yaml runs DabWrong on an AtomS3, with the live temperature, state, target and a gauge on its screen in place of the LED grid. Same device name and entities, so the dashboard and automation work with either board.
+- Firmware updates in Home Assistant: devices installed from the browser installer check the latest GitHub release every 6 hours and Home Assistant offers it as a Firmware update with an Install button. Each release now also builds the AtomS3 (firmware/dabwrong-atoms3-web.yaml), and the install page's manifest carries both boards with the OTA file and its MD5. Builds from your own dabwrong.yaml or dabwrong-atoms3.yaml don't check for updates. A device on 0.2.0 doesn't have the update check yet, so install 0.3.0 from the install page once (say no to erasing to keep Wi-Fi and settings).
+- Session log in Home Assistant: a package (homeassistant/packages/dabwrong_sessions.yaml) that records each session's start, time to ready, peak temperature, time in the ready window and length from the entities the firmware already has. The dashboard has a new Sessions section with the last session, the ten most recent and a 30-day trend. Demo mode runs aren't logged, and turning Demo mode on during a real session ends and logs that session first.
 - Guided calibration in Home Assistant: a package (homeassistant/packages/dabwrong_calibration.yaml) that captures up to three points against an IR gun or thermocouple, works out the offset and, when the points call for it, a new emissivity, and applies them only when you press Apply. The dashboard's Calibration section now walks you through it.
+- Build guide rewritten in nine steps, from the parts list to the first reading and then into the shell and under the rig, for both boards, with a new wiring diagram (docs/images/wiring.svg). hardware/wiring.md gains an AtomS3 column.
+- Housing print files: tools/housing/export.sh renders the shell, lid and hood STLs from the source, tools/housing/check_stl.py checks them, and a housing check runs on every housing change. The shell is now one manifold body (no visible change). New print guide in docs/print-guide.md. Measure the sensor tube height before printing.
+- The build check compiles all four firmware configs and tests the update manifest.
+
+## 0.2.0 (2026-12-14)
+
 - Browser installer: flash DabWrong onto an Atom Matrix from Chrome or Edge with no ESPHome setup. A shared build (firmware/dabwrong-web.yaml, no secrets, Wi-Fi over USB or a DabWrong hotspot) is built for each GitHub release and published to an install page on GitHub Pages. The build check now compiles both configs.
 - README rebuilt as a product page: hero renders for light and dark mode, the device under a rig, every LED state, colourways, an exploded view, phone alert and dashboard mockups, a how it works diagram, specs and a social preview image. Renders are made from the real housing source by the scripts in tools/mockups/.
 - Housing redrawn as one compact shell (52 x 28.4 x 31.6 mm): the Atom Matrix presses into the top and the sensor is enclosed beside it, with a push-in lid and a plug-in drip hood. The first desk-base draft moved to hardware/housing/old-desk-base/. Not yet printed.
 - First draft of the 3D-printed housing in hardware/housing/: parametric OpenSCAD model, STL files for the base, sensor pod, pod cap and drip hood, renders, and print and material notes. Not yet printed.
 - Brand: tick grid logo, colours taken from the LED states, type, voice and taglines in `brand/`. Logo added to the README.
 - Home Assistant dashboard (homeassistant/dashboard.yaml) with a preview image, built-in cards only.
+- Firmware build check with a README badge.
 - Fixed the example card in docs/home-assistant.md: the state entity is sensor.dabwrong_state.
-- Session log in Home Assistant: a package (homeassistant/packages/dabwrong_sessions.yaml) that records each session's start, time to ready, peak temperature, time in the ready window and length from the entities the firmware already has. The dashboard has a new Sessions section with the last session, the ten most recent and a 30-day trend.
-- Session log skips Demo mode: simulated runs are no longer logged as sessions, and turning Demo mode on during a real session ends and logs that session first.
 
 ## 0.1 (2026-12-14)
 
