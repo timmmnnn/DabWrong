@@ -46,7 +46,7 @@ Demo readings are marked so they're never mistaken for real ones:
 - The dashboard shows a "Demo mode, readings are simulated" banner.
 - The `esphome.dab_ready` and `esphome.dab_dunk` events carry `demo: "true"`, and the example phone alert adds "(demo)".
 
-Demo mode is always off after a restart. It needs no sensor; if one is fitted, its readings are ignored until you turn demo off. The simulated temperatures do go into Home Assistant's history like real ones.
+Demo mode is always off after a restart. It needs no sensor; if one is fitted, its readings are ignored until you turn demo off. The simulated temperatures do go into Home Assistant's history like real ones, but the [session log](home-assistant.md#session-log) skips them.
 
 ## Care
 
