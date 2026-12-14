@@ -1,6 +1,7 @@
-# Builds the shared firmware (firmware/dabwrong-web.yaml) for a GitHub release
-# and attaches it to the release. The "Install page" workflow then publishes it
-# to the browser installer on GitHub Pages.
+# Builds the shared firmware for a GitHub release and attaches it to the release:
+# firmware/dabwrong-web.yaml (Atom Matrix) and firmware/dabwrong-atoms3-web.yaml (AtomS3).
+# The "Install page" workflow then publishes it to the browser installer on GitHub
+# Pages, with the manifest that devices on the shared firmware check for updates.
 #
 # To release: create a release on GitHub with a tag like v0.2.0.
 # The build carries no Wi-Fi or API secrets; dummy values are only there so the
@@ -28,9 +29,17 @@ env:
 
 jobs:
   build:
-    name: Build and attach firmware
+    name: Build and attach ${{ matrix.prefix }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: dabwrong-web.yaml          # Atom Matrix
+            prefix: dabwrong
+          - config: dabwrong-atoms3-web.yaml   # AtomS3
+            prefix: dabwrong-atoms3
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,7 +59,7 @@ jobs:
         working-directory: firmware
         run: |
           cat > secrets.yaml <<'SECRETS'
-          # Placeholder values so dabwrong.yaml loads. dabwrong-web.yaml removes them.
+          # Placeholder values so dabwrong.yaml loads. prebuilt.yaml removes them.
           wifi_ssid: "ci-dummy-network"
           wifi_password: "ci-dummy-password"
           dab_api_key: "Y2ktZHVtbXkta2V5LW5vdC1hLXJlYWwtc2VjcmV0ISE="
@@ -59,15 +68,15 @@ jobs:
       - name: Check the config carries no secrets
         working-directory: firmware
         run: |
-          esphome -s version "$VERSION" config dabwrong-web.yaml > /tmp/config.yaml
+          esphome -s version "$VERSION" config ${{ matrix.config }} > /tmp/config.yaml
           if grep -E 'ci-dummy|Y2ktZHVtbXkta2V5' /tmp/config.yaml; then
-            echo "::error::dabwrong-web.yaml still contains a secret from dabwrong.yaml"
+            echo "::error::${{ matrix.config }} still contains a secret from dabwrong.yaml"
             exit 1
           fi
 
       - name: Compile
         working-directory: firmware
-        run: esphome -s version "$VERSION" compile dabwrong-web.yaml
+        run: esphome -s version "$VERSION" compile ${{ matrix.config }}
 
       - name: Collect the files
         working-directory: firmware
@@ -76,8 +85,10 @@ jobs:
           factory=$(find .esphome/build -name 'firmware.factory.bin' | head -n 1)
           ota=$(find .esphome/build -name 'firmware.ota.bin' | head -n 1)
           test -n "$factory" || { echo "::error::No firmware.factory.bin was built"; exit 1; }
-          cp "$factory" "/tmp/out/dabwrong-${VERSION}.factory.bin"
-          if [ -n "$ota" ]; then cp "$ota" "/tmp/out/dabwrong-${VERSION}.ota.bin"; fi
+          # The OTA file is what Home Assistant installs as an update, so it's required too
+          test -n "$ota" || { echo "::error::No firmware.ota.bin was built"; exit 1; }
+          cp "$factory" "/tmp/out/${{ matrix.prefix }}-${VERSION}.factory.bin"
+          cp "$ota" "/tmp/out/${{ matrix.prefix }}-${VERSION}.ota.bin"
           ls -l /tmp/out >> "$GITHUB_STEP_SUMMARY"
 
       - name: Attach to the release

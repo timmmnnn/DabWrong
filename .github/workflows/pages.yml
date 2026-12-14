@@ -1,6 +1,8 @@
 # Publishes the browser installer (web/) to GitHub Pages with the firmware from
-# the latest GitHub release. Runs after "Release firmware" finishes, when web/
-# changes on main, or by hand.
+# the latest GitHub release, and the manifest.json that devices on the shared
+# firmware read to offer that release as an update in Home Assistant.
+# Runs after "Release firmware" finishes, when web/ or tools/release/ changes on
+# main, or by hand.
 #
 # It runs on main rather than on the release tag, because GitHub Pages only
 # deploys from the default branch unless you change its environment rules.
@@ -15,6 +17,7 @@ on:
     branches: [main]
     paths:
       - "web/**"
+      - "tools/release/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -43,8 +46,11 @@ jobs:
           }
           version=${tag#v}
           mkdir -p _site/firmware
+          # Every board's factory file (for the installer) and OTA file (for updates)
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
-            --pattern "dabwrong-${version}.factory.bin" --dir _site/firmware || {
+            --pattern "dabwrong-*${version}.factory.bin" --pattern "dabwrong-*${version}.ota.bin" \
+            --dir _site/firmware || true
+          test -f "_site/firmware/dabwrong-${version}.factory.bin" || {
             echo "::error::Release $tag has no dabwrong-${version}.factory.bin yet. Wait for Release firmware to finish."
             exit 1
           }
@@ -57,20 +63,10 @@ jobs:
           cp brand/logo/dabwrong-logo.svg brand/logo/dabwrong-mark-180.png brand/logo/dabwrong-mark-32.png _site/
           cp docs/images/social-preview.png _site/ 2>/dev/null || true
           sed -i "s/__VERSION__/${VERSION}/g; s/__TAG__/${TAG}/g" _site/index.html
-          cat > _site/manifest.json <<MANIFEST
-          {
-            "name": "DabWrong",
-            "version": "${VERSION}",
-            "home_assistant_domain": "esphome",
-            "new_install_prompt_erase": true,
-            "builds": [
-              {
-                "chipFamily": "ESP32",
-                "parts": [{ "path": "firmware/dabwrong-${VERSION}.factory.bin", "offset": 0 }]
-              }
-            ]
-          }
-          MANIFEST
+          # One manifest does two jobs: the install page flashes each board's factory
+          # file, and devices on the shared firmware read the ota block to offer updates.
+          python3 tools/release/make_manifest.py --site _site --version "$VERSION" \
+            --release-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
           python3 -m json.tool _site/manifest.json > /dev/null
           find _site -type f >> "$GITHUB_STEP_SUMMARY"
 

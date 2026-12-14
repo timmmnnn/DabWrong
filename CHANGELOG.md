@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Firmware updates in Home Assistant: devices installed from the browser installer check the latest GitHub release every 6 hours and Home Assistant offers it as a Firmware update with an Install button. Each release now also builds the AtomS3 (firmware/dabwrong-atoms3-web.yaml), and the install page's manifest carries both boards with the OTA file and its MD5. Builds from your own dabwrong.yaml or dabwrong-atoms3.yaml don't check for updates. The build check now compiles the AtomS3 shared build too and tests the update manifest.
 - Guided calibration in Home Assistant: a package (homeassistant/packages/dabwrong_calibration.yaml) that captures up to three points against an IR gun or thermocouple, works out the offset and, when the points call for it, a new emissivity, and applies them only when you press Apply. The dashboard's Calibration section now walks you through it.
 - Browser installer: flash DabWrong onto an Atom Matrix from Chrome or Edge with no ESPHome setup. A shared build (firmware/dabwrong-web.yaml, no secrets, Wi-Fi over USB or a DabWrong hotspot) is built for each GitHub release and published to an install page on GitHub Pages. The build check now compiles both configs.
 - README rebuilt as a product page: hero renders for light and dark mode, the device under a rig, every LED state, colourways, an exploded view, phone alert and dashboard mockups, a how it works diagram, specs and a social preview image. Renders are made from the real housing source by the scripts in tools/mockups/.

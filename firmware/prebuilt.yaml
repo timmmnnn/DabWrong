@@ -1,0 +1,47 @@
+# Shared by the prebuilt firmware (dabwrong-web.yaml and dabwrong-atoms3-web.yaml):
+# the files the browser installer flashes and Home Assistant later updates.
+# Your own build from dabwrong.yaml or dabwrong-atoms3.yaml doesn't load this file,
+# so it never checks GitHub for updates. You update it from ESPHome as usual.
+# The release workflow builds the files that use it; you don't need to edit it.
+
+substitutions:
+  version: "dev"   # set by the release workflow from the tag, e.g. -s version 0.3.0
+  # Published with each release by the Install page workflow
+  update_manifest: https://timmmnnn.github.io/DabWrong/manifest.json
+
+esphome:
+  name_add_mac_suffix: true   # two DabWrongs on one network won't clash
+  project:
+    name: timmmnnn.dabwrong
+    version: ${version}
+
+# No API key in a shared build: Home Assistant adds the device without asking for one.
+# You can add encryption later by adopting it with your own copy of dabwrong.yaml.
+api:
+  encryption: !remove
+
+# No network baked in. Wi-Fi comes from Improv serial or the hotspot below.
+wifi:
+  ssid: !remove
+  password: !remove
+  ap:
+    ssid: "DabWrong"
+
+improv_serial:
+
+# ---------- Updates from GitHub releases ----------
+# Every 6 hours the device reads the manifest that the latest GitHub release
+# publishes. When its version differs from the one running, Home Assistant shows
+# "Firmware" under the device with an Install button (Settings > Updates).
+# Install downloads the .ota.bin over HTTPS, checks its MD5 against the manifest
+# and restarts. Settings and Wi-Fi are kept. Nothing installs by itself.
+http_request:
+
+ota:
+  - platform: http_request
+
+update:
+  - platform: http_request
+    id: firmware_update
+    name: Firmware
+    source: ${update_manifest}
