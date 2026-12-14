@@ -17,7 +17,26 @@
 
 ## Calibrate once per banger
 
-You need a reference: a decent IR gun set to emissivity 0.95, or a thermocouple probe touching the banger floor.
+You need a reference: a decent IR gun set to emissivity 0.95 and °C, or a thermocouple probe touching the banger floor. Use the same spot on the banger floor that DabWrong sees.
+
+### Guided, in Home Assistant
+
+The Calibration section of the [dashboard](../homeassistant/dashboard.yaml) walks you through it and works out the numbers. It needs the calibration package, [homeassistant/packages/dabwrong_calibration.yaml](../homeassistant/packages/dabwrong_calibration.yaml), installed once as [Home Assistant setup](home-assistant.md#calibration-package) describes.
+
+1. Heat the banger and let it cool.
+2. At about 300 °C, take a reading with the reference and press **Capture point 1** at the same moment. Capture stores DabWrong's raw reading and sensor head temperature. Type the reference reading into **Reference 1**.
+3. Do the same at about 250 °C and 200 °C for points 2 and 3. One point is enough for the offset. Two or three points also check the emissivity.
+4. The card shows each point, the gap between the reference and DabWrong, and what to change. Press **Apply offset**, or **Apply emissivity and offset** when it suggests an emissivity change. Nothing on DabWrong changes until you press one.
+5. Next session, check a reading or two against the reference, then press **Clear points**.
+
+How it works it out:
+
+- It applies the firmware's own emissivity correction to the raw readings you captured, so the result doesn't depend on what the settings were when you took the points.
+- With one point, or points whose gap stays the same, it suggests an offset: the average gap, rounded to the firmware's 0.5 °C step.
+- With two or three points at least 40 °C apart whose gap changes by more than 3 °C, it tries every emissivity from 0.50 to 1.00 in 0.01 steps, picks the one that makes the gaps most even, and suggests it with its matching offset.
+- Between 200 and 300 °C, an emissivity change looks almost the same as an offset: going from 0.95 to 0.90 raises the readings by about 7 °C at 300 °C and 5 °C at 200 °C. So most bangers only need the offset, and the card suggests an emissivity change only when the points clearly need one.
+
+### By hand
 
 1. Heat the banger and let it cool. Take paired readings (DabWrong and the reference) at three points: around 300, 250 and 200 °C.
 2. **If the gap is the same at every point**, set Temperature offset to the reference minus DabWrong.

@@ -7,6 +7,9 @@
 #
 # Entity ids assume the device keeps the firmware's friendly name "DabWrong".
 # If Home Assistant gives them a different prefix, search and replace "dabwrong_".
+#
+# The guided calibration in the last section needs the package in
+# homeassistant/packages/dabwrong_calibration.yaml (see docs/home-assistant.md).
 
 title: DabWrong
 views:
@@ -169,6 +172,8 @@ views:
               columns: 12
 
       # ---------- Calibration ----------
+      # The guided part needs homeassistant/packages/dabwrong_calibration.yaml.
+      # Without it, the steps say so and the manual tiles below still work.
       - type: grid
         column_span: 3
         cards:
@@ -177,15 +182,189 @@ views:
             icon: mdi:ruler
           - type: markdown
             content: |
-              **Once per banger and position.** Use an IR gun set to 0.95, or a thermocouple on the banger floor.
+              **Once per banger and position.** You need an IR gun set to emissivity 0.95 and °C, or a thermocouple touching the banger floor.
 
-              1. Heat, then let it cool. Note both readings at about 300, 250 and 200 °C.
-              2. **Same gap every time:** set *Temperature offset* to reference minus DabWrong.
-              3. **Gap grows when hotter:** change *Emissivity* in 0.02 steps first (lower reads higher), then fix what's left with the offset.
+              1. Heat the banger, then let it cool.
+              2. At about **300 °C**, take a reading with your gun and press **Capture point 1** at the same moment. Type the gun's reading into **Reference 1**.
+              3. Do the same at about **250 °C** and **200 °C** for points 2 and 3. One point is enough for the offset. Three points also check the emissivity.
+              4. Read the result below, then press **Apply**. Nothing on DabWrong changes until you do.
 
-              Now: **{{ states('sensor.dabwrong_surface_temperature') }} °C** corrected, **{{ states('sensor.dabwrong_raw_sensor_reading') }} °C** raw.
+              Now: **{{ states('sensor.dabwrong_surface_temperature') }} °C** shown, **{{ states('sensor.dabwrong_raw_sensor_reading') }} °C** raw.
             grid_options:
               columns: 12
+
+          # Point 1
+          - type: tile
+            entity: script.dabwrong_cal_capture
+            name: Capture point 1
+            icon: mdi:numeric-1-circle
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: script.dabwrong_cal_capture
+              data:
+                point: 1
+            icon_tap_action:
+              action: perform-action
+              perform_action: script.dabwrong_cal_capture
+              data:
+                point: 1
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: input_number.dabwrong_cal_reference_1
+            name: Reference 1
+            hide_state: true
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+
+          # Point 2
+          - type: tile
+            entity: script.dabwrong_cal_capture
+            name: Capture point 2
+            icon: mdi:numeric-2-circle
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: script.dabwrong_cal_capture
+              data:
+                point: 2
+            icon_tap_action:
+              action: perform-action
+              perform_action: script.dabwrong_cal_capture
+              data:
+                point: 2
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: input_number.dabwrong_cal_reference_2
+            name: Reference 2
+            hide_state: true
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+
+          # Point 3
+          - type: tile
+            entity: script.dabwrong_cal_capture
+            name: Capture point 3
+            icon: mdi:numeric-3-circle
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: script.dabwrong_cal_capture
+              data:
+                point: 3
+            icon_tap_action:
+              action: perform-action
+              perform_action: script.dabwrong_cal_capture
+              data:
+                point: 3
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: input_number.dabwrong_cal_reference_3
+            name: Reference 3
+            hide_state: true
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+
+          # Result, worked out by sensor.dabwrong_calibration
+          - type: markdown
+            content: |
+              {% set s = 'sensor.dabwrong_calibration' %}
+              {%- set st = states(s) %}
+              {%- if st in ['unknown', 'unavailable'] %}
+              The guided steps need the calibration package from homeassistant/packages/dabwrong_calibration.yaml. Until it's installed, set Emissivity and Temperature offset by hand below.
+              {%- elif st == 'No points yet' %}
+              No points yet. Capture a point and type in its reference reading to see the result here.
+              {%- else %}
+              | Point | Reference | DabWrong | Gap |
+              | --- | --- | --- | --- |
+              {%- for r in state_attr(s, 'rows') %}
+              | {{ r.point }} | {{ r.reference }} °C | {{ r.dabwrong }} °C | {{ '%+.1f' | format(r.gap) }} °C |
+              {%- endfor %}
+
+              {% if st == 'Settings match' -%}
+              **Your settings already fit these points.** Check again next session, then press Clear points.
+              {%- elif st == 'Offset change suggested' -%}
+              **Set the offset to {{ state_attr(s, 'offset_suggested') }} °C** (it's {{ state_attr(s, 'offset_now') }} °C now). Press **Apply offset**.
+              {%- else -%}
+              **The gap changes with heat.** Emissivity {{ '%.2f' | format(state_attr(s, 'emissivity_now')) }} → **{{ '%.2f' | format(state_attr(s, 'emissivity_suggested')) }}** with an offset of **{{ state_attr(s, 'offset_with_emissivity') }} °C** brings every point within {{ state_attr(s, 'gap_spread_with_emissivity') }} °C. Press **Apply emissivity and offset**.
+
+              To keep emissivity at {{ '%.2f' | format(state_attr(s, 'emissivity_now')) }}, **Apply offset** sets {{ state_attr(s, 'offset_suggested') }} °C instead.
+              {%- endif %}
+
+              {{ state_attr(s, 'note') }}
+              {%- endif %}
+            grid_options:
+              columns: 12
+
+          - type: tile
+            entity: script.dabwrong_cal_apply_emissivity
+            name: Apply emissivity and offset
+            icon: mdi:check-all
+            color: green
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: script.dabwrong_cal_apply_emissivity
+              confirmation:
+                text: Set the suggested emissivity and offset on DabWrong?
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_calibration
+                state: Emissivity change suggested
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: script.dabwrong_cal_apply_offset
+            name: Apply offset
+            icon: mdi:check
+            color: green
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: script.dabwrong_cal_apply_offset
+              confirmation:
+                text: Set the suggested offset on DabWrong?
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_calibration
+                state:
+                  - Offset change suggested
+                  - Emissivity change suggested
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: script.dabwrong_cal_clear
+            name: Clear points
+            icon: mdi:eraser
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: script.dabwrong_cal_clear
+              confirmation:
+                text: Empty all three calibration points?
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_calibration
+                state_not:
+                  - No points yet
+                  - unknown
+                  - unavailable
+            grid_options:
+              columns: 6
+
+          # Current settings, and manual adjustment
           - type: tile
             entity: number.dabwrong_emissivity
             name: Emissivity
