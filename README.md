@@ -1,89 +1,197 @@
-<p>
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="brand/logo/dabwrong-logo-white.svg">
-    <img src="brand/logo/dabwrong-logo.svg" alt="DabWrong" width="360">
+    <img src="brand/logo/dabwrong-logo.svg" alt="DabWrong" width="380">
   </picture>
 </p>
 
-# DabWrong
+<h3 align="center">Named wrong. Reads right.</h3>
 
-[![Firmware build](https://github.com/timmmnnn/DabWrong/actions/workflows/firmware.yml/badge.svg)](https://github.com/timmmnnn/DabWrong/actions/workflows/firmware.yml)
+<p align="center">
+  A DIY infrared thermometer that sits under your banger and tells you when it's ready.<br>
+  About US$24 in new parts, ESPHome inside, every setting in Home Assistant.
+</p>
 
-A low-cost, DIY infrared thermometer that sits under the banger of a glass rig and tells you, without touching anything, when the banger has cooled to the temperature you want. It does the same core job as commercial IR dab thermometers (competitor devices), built from off-the-shelf parts and running on ESPHome, with every setting in Home Assistant.
+<p align="center">
+  <a href="https://github.com/timmmnnn/DabWrong/actions/workflows/firmware.yml"><img alt="Firmware build" src="https://github.com/timmmnnn/DabWrong/actions/workflows/firmware.yml/badge.svg"></a>
+  <a href="ROADMAP.md"><img alt="Status: v0.1, design stage" src="https://img.shields.io/badge/status-v0.1%20design%20stage-FF8A00?style=flat-square"></a>
+  <a href="firmware/dabwrong.yaml"><img alt="ESPHome 2026.11" src="https://img.shields.io/badge/ESPHome-2026.11-0A5AFF?style=flat-square&logo=esphome&logoColor=white"></a>
+  <a href="docs/home-assistant.md"><img alt="Works with Home Assistant" src="https://img.shields.io/badge/Home%20Assistant-ready-0A5AFF?style=flat-square&logo=homeassistant&logoColor=white"></a>
+  <a href="hardware/housing/"><img alt="3D-printed housing" src="https://img.shields.io/badge/housing-3D%20printed-121317?style=flat-square"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-121317?style=flat-square"></a>
+</p>
 
-**Status:** v0.1, design stage. Firmware written and checked with ESPHome 2026.11.3; first hardware build and calibration next. See [ROADMAP.md](ROADMAP.md).
+<p align="center">
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="docs/build-guide.md"><b>Build guide</b></a> ·
+  <a href="hardware/housing/"><b>Print files</b></a> ·
+  <a href="docs/home-assistant.md"><b>Home Assistant</b></a> ·
+  <a href="ROADMAP.md"><b>Roadmap</b></a>
+</p>
 
-## At a glance
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+    <img src="docs/images/hero-light.png" alt="DabWrong: a small black box with a blue drip hood on the left and an M5Stack Atom Matrix pressed into the top, its 5 by 5 LED grid lit green" width="100%">
+  </picture>
+</p>
 
-- **On the desk:** an M5Stack Atom Matrix (24 mm cube, 5x5 LED grid, one button) shows the state: blue bar while heating, red to amber while too hot, a green flash when ready.
-- **Under the banger:** a narrow 5° MLX90614 sensor on a short arm reads the banger floor from 5 to 7 cm away.
-- **In Home Assistant:** target temperature, alert behaviour, calibration and the dunk alarm are set from your phone or dashboard. The device keeps them when it's away from Wi-Fi.
-- **Alerts:** the LED grid, an optional buzzer, and Home Assistant events for phone or speaker announcements.
-- **Cost:** about US$24 in new parts if you already own an Atom Matrix and a Grove cable.
+<p align="center"><sub>Renders of the v0.2 shell. The first unit hasn't been printed yet.</sub></p>
 
-## Why it exists
+## What it is
 
-Getting a banger to the right temperature by timer or by eye is unreliable: cool-down time changes with banger thickness, torch output, room temperature and how clean the quartz is. Dedicated IR dab thermometers fix that, but they cost well over US$100, and the cheaper rivals mostly lack alerts. DabWrong builds the same core function for a fraction of the price, using hardware many Home Assistant users already own.
+Heat the banger, put the torch down and watch the grid. DabWrong reads the banger floor with a narrow infrared sensor from about 6 cm below, without touching anything. When the banger cools into your ready window, the 5 × 5 grid flashes green and your phone gets a message.
 
-**Goals:** low cost, accurate to a few degrees after a one-off calibration, small and portable, works offline, fully DIY and open.
+It does the same core job as competitor devices for a fraction of the price, built from a US$24 sensor and an M5Stack Atom Matrix that many Home Assistant users already own.
 
-**Not in scope:** it is not a safety device, it doesn't control the heat source, and Home Assistant is its only app.
+<table>
+  <tr>
+    <td width="33%" valign="top"><b>Reads the floor, not the air</b><br>A 5° MLX90614 sensor sees a spot about 1 cm across from 6 cm away, through a hood that keeps drips off the lens.</td>
+    <td width="33%" valign="top"><b>Wait for the green</b><br>Blue while it heats, red then amber while it cools, green when it's ready. Easy to read at a glance.</td>
+    <td width="33%" valign="top"><b>Tells your phone</b><br>A Home Assistant event when it's ready, plus an optional dunk alarm when it's time to clean the banger.</td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Set it from your phone</b><br>Target temperature, ready window, alerts, brightness and calibration all live in Home Assistant. No buttons to learn.</td>
+    <td valign="top"><b>Works offline</b><br>Settings are stored on the device, so the grid keeps working when Wi-Fi or Home Assistant is down.</td>
+    <td valign="top"><b>Fully open</b><br>ESPHome firmware, a parametric OpenSCAD housing that prints without supports, and an MIT licence.</td>
+  </tr>
+</table>
+
+## Under the rig
+
+<p align="center">
+  <img src="docs/images/under-the-rig.png" alt="A glass rig with a quartz banger. DabWrong sits on the desk below the banger, its drip hood angled up at the banger floor and its LED grid lit green" width="100%">
+</p>
+
+The box sits on the desk with its lens 5 to 7 cm below the banger floor. The sensor leans 12° to one side, so drips fall past the hood instead of into it. Find the spot once by moving the box while the banger is warm and leaving it where the reading peaks. [Placement and calibration](docs/placement-and-calibration.md) has the details.
+
+## Twenty-five lights. One right temperature.
+
+<p align="center">
+  <img src="docs/images/led-states.png" alt="Six close-ups of the LED grid: a dim centre dot when idle, a blue bar while heating, a red bar when too hot, an amber bar when nearly there, all green when ready, and all cyan for the dunk alarm" width="100%">
+</p>
+
+| Grid | Meaning |
+| --- | --- |
+| Dim centre dot | On and idle, below 60 °C |
+| Blue bar filling up | Heating toward the ready window |
+| Red bar emptying | Too hot, cooling down |
+| Amber bar | Nearly there: within 15 °C of the window |
+| Green, flashing then solid | Ready. Dab now. |
+| Cyan, flashing | Dunk alarm: time to clean the banger |
+| Top corners blinking purple | The sensor itself is getting hot. Move the box back a little. |
+
+Press the face of the Atom Matrix to stop a flash or the buzzer, or hold it for a second to turn the buzzer on or off. More in [everyday use](docs/usage.md).
+
+## On your phone
+
+<p align="center">
+  <img src="docs/images/app.png" alt="Two phones. One shows a lock screen notification from DabWrong: Banger ready at 252 °C. The other shows the DabWrong dashboard in Home Assistant with the surface temperature at 248 °C and a Ready, dab now banner" width="100%">
+</p>
+
+The [ready-made dashboard](homeassistant/dashboard.yaml) uses built-in cards only: a live gauge, the ready banner, target and alert settings, the last hour as a graph, and the calibration tools. The [automation](homeassistant/automations.yaml) turns the ready and dunk events into phone notifications or speaker announcements. See [Home Assistant setup](docs/home-assistant.md).
 
 ## How it works
 
-1. **Measure:** the MLX90614 reads infrared from a spot about 1 cm across on the banger floor, four times a second, plus its own body temperature.
-2. **Correct:** the firmware applies the emissivity for quartz (0.95 by default) and your calibration offset.
-3. **Decide:** it sorts the reading into Idle, Below target, Ready or Too hot, with a small dead band so the state doesn't flicker.
-4. **Alert:** when the banger cools into the ready window, the grid flashes green, the optional buzzer chimes, and an `esphome.dab_ready` event goes to Home Assistant. An optional dunk alarm fires as the banger cools to cleaning temperature.
-5. **Report:** surface temperature, state and diagnostics go to Home Assistant once a second.
+<p align="center">
+  <img src="docs/images/how-it-works.png" alt="Side view: the infrared beam runs from the sensor in the box, through the drip hood, 5 to 7 cm up to a spot on the banger floor. Beside it, four steps: measure, correct, decide, alert" width="100%">
+</p>
 
-Quartz is transparent to visible light but stops passing infrared above about 5 µm. The sensor reads 5.5 to 14 µm, so it sees the quartz surface rather than through it.
+Quartz lets visible light through but stops infrared above about 5 µm. The sensor reads 5.5 to 14 µm, so it sees the quartz surface rather than through it. The firmware applies an emissivity of 0.95 for quartz plus your calibration offset, then sends the surface temperature, the state and diagnostics to Home Assistant once a second.
 
-## Repository layout
+## Inside the shell
 
-| Path | What's in it |
-| --- | --- |
-| [firmware/dabwrong.yaml](firmware/dabwrong.yaml) | the ESPHome config for the Atom Matrix |
-| [firmware/secrets.example.yaml](firmware/secrets.example.yaml) | the secrets the config expects |
-| [homeassistant/automations.yaml](homeassistant/automations.yaml) | phone alerts for the ready and dunk events |
-| [homeassistant/dashboard.yaml](homeassistant/dashboard.yaml) | a ready-made DabWrong dashboard |
-| [hardware/bill-of-materials.md](hardware/bill-of-materials.md) | parts and costs |
-| [hardware/wiring.md](hardware/wiring.md) | sensor to Atom Matrix wiring |
-| [hardware/housing/](hardware/housing/) | 3D-printed compact shell: OpenSCAD model, print files and renders (not yet printed) |
-| [docs/build-guide.md](docs/build-guide.md) | prepare, wire, flash and add to Home Assistant |
-| [docs/home-assistant.md](docs/home-assistant.md) | settings, readouts, alerts and dashboard |
-| [docs/placement-and-calibration.md](docs/placement-and-calibration.md) | mounting under the banger and calibrating |
-| [docs/usage.md](docs/usage.md) | everyday use, the LED grid, the button and care |
-| [docs/troubleshooting.md](docs/troubleshooting.md) | common problems and fixes |
-| [docs/safety.md](docs/safety.md) | safety notes |
-| [ROADMAP.md](ROADMAP.md) | the path to a finished product |
+<p align="center">
+  <img src="docs/images/exploded.png" alt="Exploded view of the housing: the Atom Matrix and the drip hood above the shell, the GY-906-DCI sensor below it and the push-in lid at the bottom" width="100%">
+</p>
+
+Three printed parts and two bought ones, with no screws and no glue. The Atom Matrix presses into the top on small crush ribs. The sensor sits in its own bay with its tube in a bore that leans away from the Atom, and the lid pushes in from below to hold the sensor board in place. The [housing notes](hardware/housing/) cover fit, wiring and which values to measure before you print.
+
+## Print it your way
+
+<p align="center">
+  <img src="docs/images/colourways.png" alt="Three colourways of the housing: matrix black with a blue hood, quartz white with a black hood, and heat blue with a white hood" width="100%">
+</p>
+
+Any colour works, as long as it's ASA or PETG. PLA softens around 60 °C, which is too close to a hot banger. Use 3 or 4 walls and 20% infill.
+
+## Parts and cost
+
+| Part | Notes | Cost |
+| --- | --- | --- |
+| M5Stack Atom Matrix | ESP32, 5 × 5 RGB LEDs, one button | if you own one |
+| GY-906-DCI board | MLX90614 with the 5° lens (the long black tube) | about US$24 |
+| Grove cable | cut to about 8 cm and soldered to the sensor board | if you own one |
+| Shell, lid and hood | under 20 g of ASA or PETG, [print files](hardware/housing/stl/) | under US$1 |
+| USB-C cable and charger | power | if you own one |
+| Passive buzzer | for sound on the device | optional |
+
+The full list, with a backup sensor and what to avoid, is in the [bill of materials](hardware/bill-of-materials.md).
+
+## Quick start
+
+About an hour, most of it soldering and the first flash.
+
+1. **Check the sensor.** The 5° board has a long black lens tube. A short metal can is a wide-angle part and won't work at this distance.
+2. **Print** the [shell, lid and hood](hardware/housing/stl/). Measure your sensor's tube height first and set it in the [OpenSCAD model](hardware/housing/dabwrong_shell.scad).
+3. **Wire it.** Grove red to VIN, black to GND, yellow to SDA and white to SCL. See [wiring](hardware/wiring.md).
+4. **Flash it.** Create a device in ESPHome, paste in [firmware/dabwrong.yaml](firmware/dabwrong.yaml), add your secrets and install over USB-C:
+
+   ```bash
+   esphome run firmware/dabwrong.yaml
+   ```
+
+5. **Add it to Home Assistant.** It's discovered as DabWrong. Allow it to perform Home Assistant actions, so the ready and dunk events arrive.
+6. **Place and calibrate it** once per banger, against an IR gun or a thermocouple.
+
+The [build guide](docs/build-guide.md) walks through each step.
 
 ## Specifications
 
-| Item | Value |
+| | |
 | --- | --- |
-| Sensor | Melexis MLX90614-DCI, 5° field of view, on a GY-906 board |
-| Spot size | about 1 cm at 6 cm, 1.3 cm at 8 cm |
-| Working distance | 5 to 7 cm below the banger floor |
-| Target range | 90 to 370 °C |
-| Readings | 4 per second on the device, 1 per second to Home Assistant |
-| Expected accuracy | a few degrees after calibration |
-| Controller | M5Stack Atom Matrix (ESP32, 5x5 RGB LEDs, one button) |
-| Firmware | ESPHome |
-| Power | 5 V over USB-C |
+| **Sensor** | Melexis MLX90614-DCI, 5° field of view, on a GY-906 board |
+| **Spot size** | about 1 cm at 6 cm, 1.3 cm at 8 cm |
+| **Working distance** | 5 to 7 cm below the banger floor |
+| **Target range** | 90 to 370 °C |
+| **Readings** | 4 per second on the device, 1 per second to Home Assistant |
+| **Expected accuracy** | a few degrees after calibration |
+| **Controller** | M5Stack Atom Matrix (ESP32, 5 × 5 RGB LEDs, one button) |
+| **Housing** | 52 × 28 × 32 mm, ASA or PETG, three parts, no supports |
+| **Firmware** | ESPHome, checked with 2026.11.3 |
+| **Power** | 5 V over USB-C |
+
+## Documentation
+
+| Guide | What's in it |
+| --- | --- |
+| [Build guide](docs/build-guide.md) | prepare, wire, flash and add to Home Assistant |
+| [Home Assistant setup](docs/home-assistant.md) | settings, readouts, events, alerts and the dashboard |
+| [Placement and calibration](docs/placement-and-calibration.md) | where it goes and how to calibrate it |
+| [Everyday use](docs/usage.md) | the LED grid, the button and care |
+| [Troubleshooting](docs/troubleshooting.md) | common problems and fixes |
+| [Housing](hardware/housing/) | OpenSCAD model, print files, renders and fit notes |
+| [Bill of materials](hardware/bill-of-materials.md) and [wiring](hardware/wiring.md) | parts, costs and connections |
+| [Brand](brand/) | logo, colours, type and voice |
+| [Safety](docs/safety.md) | read this one |
+
+## Roadmap
+
+| | Version | Goal |
+| --- | --- | --- |
+| ✓ | 0.1 | Firmware, docs and Home Assistant setup |
+| ◐ | 0.2 to 0.5 | First build, calibration and the printed housing (modelled, not printed) |
+| ○ | 0.6 | Optional battery for a cordless unit |
+| ○ | 1.0 | A repeatable build with tested defaults |
+
+The full plan and open questions are in [ROADMAP.md](ROADMAP.md). Ideas and build reports are welcome as [issues](https://github.com/timmmnnn/DabWrong/issues).
 
 ## Safety
 
-DabWrong is a convenience alert, not a safety device. Never leave a lit torch or a hot banger unattended. See [docs/safety.md](docs/safety.md).
-
-## Sources
-
-- [Melexis FIR sensor selection guide](https://www.melexis.com/-/media/files/documents/selection-guides/fir-selection-guide-melexis.pdf)
-- [M5Stack Atom Matrix docs](https://docs.m5stack.com/en/core/ATOM%20Matrix)
-- [ESPHome mlx90614](https://esphome.io/components/sensor/mlx90614/) and [rtttl](https://esphome.io/components/rtttl/)
+DabWrong is a convenience alert, not a safety device, and it doesn't control the heat. Never leave a lit torch or a hot banger unattended, and keep the torch away from the cable and the housing. See [docs/safety.md](docs/safety.md).
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The renders and mockups on this page come from the scripts in [tools/mockups](tools/mockups/).
 
-DabWrong is an independent hobby project and isn't affiliated with the makers of any competitor device.
+<sub>DabWrong is an independent hobby project and isn't affiliated with the makers of any competitor device.</sub>
