@@ -2,6 +2,7 @@
 
 | Problem | Likely cause | Fix |
 | --- | --- | --- |
+| ESPHome says it can't find `dabwrong_logic.h` | the logic file isn't next to the YAML | put `firmware/dabwrong_logic.h` in the same folder as `dabwrong.yaml` |
 | Sensor not found in the log | SDA and SCL swapped, or a loose header | swap `sda` and `scl` in the YAML; check the solder |
 | Reads near room temperature with a hot banger | sensor aimed past the banger, or it's a wide-angle part | re-centre it; check the lens is the long black DCI tube |
 | Reads much lower than an IR gun | spot wider than the banger floor, or a dirty lens | move closer (5 to 7 cm), clean the lens, then calibrate |

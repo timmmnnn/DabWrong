@@ -17,6 +17,10 @@ substitutions:
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
+  # The state, alert, dunk alarm and demo logic, kept in C++ so tests/ can test it.
+  # Keep dabwrong_logic.h next to this file.
+  includes:
+    - dabwrong_logic.h
   on_boot:
     priority: -100
     then:
@@ -120,24 +124,11 @@ light:
                 return;
               }
 
-              float f;
-              Color c;
-              if (z == 1) {
-                // Below target: blue bar that fills as it heats toward the window
-                const float lo = ${idle_below};
-                const float hi = target - tol;
-                f = (t - lo) / std::max(hi - lo, 1.0f);
-                c = Color(0, 90, 255);
-              } else {
-                // Too hot: red bar that empties as it cools; amber when nearly there
-                const float over = t - (target + tol);
-                f = over / ${hot_span};
-                c = over <= ${nearly_band} ? Color(255, 120, 0) : Color(255, 0, 0);
-              }
-              int lit = (int) ceilf(f * 25.0f);
-              if (lit < 1) lit = 1;
-              if (lit > 25) lit = 25;
-              for (int i = 0; i < lit; i++) {
+              // Below target: blue bar that fills as it heats toward the window.
+              // Too hot: red bar that empties as it cools; amber when nearly there.
+              const auto bar = dabwrong::led_bar(z, t, target, tol, ${idle_below}, ${nearly_band}, ${hot_span});
+              const Color c = z == 1 ? Color(0, 90, 255) : bar.amber ? Color(255, 120, 0) : Color(255, 0, 0);
+              for (int i = 0; i < bar.lit; i++) {
                 const int row = 4 - i / 5;   // fill from the bottom row up
                 const int col = i % 5;
                 it[row * 5 + col] = c;
@@ -370,15 +361,7 @@ sensor:
                 - lambda: |-
                     // Sensor runs at emissivity 1.0; correct in software so the
                     // Emissivity number can be changed live without EEPROM writes.
-                    float t = x;
-                    const float e = id(emissivity).state;
-                    const float amb = id(head_temp).state;
-                    if (!std::isnan(e) && e > 0.1f && e < 0.999f && !std::isnan(amb)) {
-                      const float tm = x + 273.15f;
-                      const float ta = amb + 273.15f;
-                      const float t4 = (powf(tm, 4) - (1.0f - e) * powf(ta, 4)) / e;
-                      if (t4 > 0) t = powf(t4, 0.25f) - 273.15f;
-                    }
+                    float t = dabwrong::correct_emissivity(x, id(emissivity).state, id(head_temp).state);
                     id(raw_reading).publish_state(x);
                     t += id(temp_offset).state;   // final trim from calibration
                     id(surface_c) = t;
@@ -463,46 +446,27 @@ script:
     mode: restart
     then:
       - lambda: |-
-          const float t = id(surface_c);
-          if (std::isnan(t)) return;
-          const float target = id(target_temp).state;
-          const float tol = id(tolerance).state;
-          const float h = ${hysteresis};
-          const int prev = id(zone);
+          // The decisions are in dabwrong_logic.h (tested in tests/); this applies them.
+          const dabwrong::Settings settings{
+              id(target_temp).state,
+              id(tolerance).state,
+              ${idle_below},
+              ${hysteresis},
+              id(dunk_temp).state,
+              (int) id(alert_direction).active_index().value_or(0),
+          };
+          dabwrong::Memory mem;
+          mem.zone = id(zone);
+          mem.session_hot = id(session_hot);
+          const auto out = dabwrong::evaluate(mem, id(surface_c), settings);
+          id(zone) = mem.zone;
+          id(session_hot) = mem.session_hot;
 
-          // Dunk alarm: armed once the banger reaches the ready window, fires once
-          // when it cools below the dunk temperature, then disarms.
-          if (t >= target - tol) id(session_hot) = true;
-          if (id(session_hot) && t < id(dunk_temp).state) {
-            id(session_hot) = false;
-            if (id(dunk_on).state) id(dunk_alert).execute();
-          }
-
-          int z;
-          if (t < ${idle_below}) z = 0;
-          else if (t < target - tol) z = 1;
-          else if (t <= target + tol) z = 2;
-          else z = 3;
-
-          // Hysteresis: hold the current zone until the reading is clearly outside it
-          if (prev == 2 && t >= target - tol - h && t <= target + tol + h) z = 2;
-          if (prev == 0 && z == 1 && t < ${idle_below} + h) z = 0;
-
-          if (z == prev) return;
-          id(zone) = z;
-
-          static const char *const names[] = {"Idle", "Below target", "Ready", "Too hot"};
-          id(state_text).publish_state(names[z]);
-          if (z != 2) id(flash_until) = 0;
-
-          if (z == 2 && prev >= 0) {
-            const size_t mode = id(alert_direction).active_index().value_or(0);
-            const bool cooling = (prev == 3);
-            const bool heating = (prev == 1 || prev == 0);
-            if ((mode == 0 && cooling) || (mode == 1 && heating) || mode == 2) {
-              id(ready_alert).execute();
-            }
-          }
+          if (out.dunk && id(dunk_on).state) id(dunk_alert).execute();
+          if (!out.changed) return;
+          id(state_text).publish_state(dabwrong::zone_name(mem.zone));
+          if (out.stop_flash) id(flash_until) = 0;
+          if (out.ready_alert) id(ready_alert).execute();
 
   - id: update_led
     mode: restart
@@ -580,46 +544,14 @@ interval:
             switch.is_on: demo_mode
           then:
             - lambda: |-
-                const float dt = 0.25f;
-                const float room = ${demo_room};
-                const float target = id(target_temp).state;
-                const float tol = id(tolerance).state;
-                const float peak = target + tol + ${demo_overshoot};
-                const uint32_t now = millis();
-                const float in_phase = (now - id(demo_phase_ms)) / 1000.0f;
-                float t = id(demo_t);
-                int p = id(demo_phase);
-                auto next = [&](int phase) {
-                  p = phase;
-                  id(demo_phase_ms) = now;
-                };
-                switch (p) {
-                  case 0:  // torch on: a fast rise toward a little past the peak
-                    t += (peak + 40.0f - t) * (1.0f - expf(-dt / 10.0f));
-                    if (t >= peak) { t = peak; next(1); }
-                    break;
-                  case 1:  // torch off: a moment at the peak
-                    if (in_phase >= 4.0f) next(2);
-                    break;
-                  case 2:  // cooling toward the target
-                    t = room + (t - room) * expf(-dt / 35.0f);
-                    if (t <= target) { t = target; next(3); }
-                    break;
-                  case 3:  // holding in the ready window, with a little wobble
-                    t = target + std::min(1.5f, tol * 0.5f) * sinf(in_phase * 0.8f);
-                    if (in_phase >= 20.0f) next(4);
-                    break;
-                  case 4:  // cooling down to room temperature
-                    t = room + (t - room) * expf(-dt / 35.0f);
-                    if (t <= room + 12.0f) next(5);
-                    break;
-                  default:  // resting, then the next cycle
-                    t = room + (t - room) * expf(-dt / 5.0f);
-                    if (in_phase >= 10.0f) { t = room; next(0); }
-                    break;
-                }
-                id(demo_t) = t;
-                id(demo_phase) = p;
+                // The simulated curve is in dabwrong_logic.h (tested in tests/)
+                dabwrong::Demo d{id(demo_t), id(demo_phase), id(demo_phase_ms)};
+                dabwrong::demo_step(d, millis(), 0.25f, ${demo_room}, id(target_temp).state, id(tolerance).state,
+                                    ${demo_overshoot});
+                id(demo_t) = d.t;
+                id(demo_phase) = d.phase;
+                id(demo_phase_ms) = d.phase_ms;
+                const float t = d.t;
                 id(surface_c) = t;
                 id(surface_temp).publish_state(t);
             - script.execute: evaluate

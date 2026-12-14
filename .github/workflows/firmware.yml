@@ -1,5 +1,7 @@
 # Compiles the ESPHome firmware on every push and pull request, so a change
 # that breaks the build shows up before anyone flashes it.
+# It also runs the logic tests in tests/ (the ready, alert, dunk and demo logic in
+# firmware/dabwrong_logic.h), which need only a C++ compiler.
 # It builds four configs: dabwrong.yaml (Atom Matrix, your own secrets), dabwrong-atoms3.yaml
 # (AtomS3 with a screen), and dabwrong-web.yaml and dabwrong-atoms3-web.yaml (the shared
 # builds the browser installer uses, which check GitHub releases for updates).
@@ -24,6 +26,16 @@ env:
   ESPHOME_VERSION: "2026.11.3"
 
 jobs:
+  logic-tests:
+    name: Logic tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the logic tests
+        run: tests/run.sh
+
   compile:
     name: Compile firmware/${{ matrix.config }}
     runs-on: ubuntu-latest
@@ -45,7 +57,7 @@ jobs:
           path: |
             ~/.platformio
             firmware/.esphome
-          key: esphome-${{ env.ESPHOME_VERSION }}-${{ matrix.config }}-${{ hashFiles('firmware/*.yaml') }}
+          key: esphome-${{ env.ESPHOME_VERSION }}-${{ matrix.config }}-${{ hashFiles('firmware/*.yaml', 'firmware/*.h') }}
           restore-keys: |
             esphome-${{ env.ESPHOME_VERSION }}-${{ matrix.config }}-
             esphome-${{ env.ESPHOME_VERSION }}-

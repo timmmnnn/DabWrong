@@ -90,8 +90,7 @@ interval:
       - lambda: |-
           static float last = NAN;
           const float t = id(surface_c);
-          if (std::isnan(t) || std::isnan(last)) id(trend) = 0;
-          else id(trend) = 0.6f * id(trend) + 0.4f * (t - last);
+          id(trend) = dabwrong::next_trend(id(trend), t, last);
           last = t;
 
 # ---------- Screen: 128 x 128 GC9107 ----------
@@ -165,24 +164,17 @@ display:
         return;
       }
 
-      // Pick the words and the colour for the state
-      const float tr = id(trend);
-      const char *label;
-      Color accent;
-      bool dark_band = false;   // white text on the blue and red bands
-      if (!have_t) {
-        label = "NO READING"; accent = c_muted;
-      } else if (z <= 0) {
-        label = "IDLE"; accent = c_muted;
-      } else if (z == 1) {
-        label = tr < -${trend_band} ? "TOO COOL" : "HEATING"; accent = c_blue; dark_band = true;
-      } else if (z == 2) {
-        label = "READY"; accent = c_green;
-      } else {
-        const float over = t - (target + tol);
-        const bool rising = tr > ${trend_band};
-        if (over <= ${nearly_band}) { label = rising ? "TOO HOT" : "ALMOST"; accent = c_amber; }
-        else { label = rising ? "TOO HOT" : "COOLING"; accent = c_red; dark_band = true; }
+      // Pick the words and the colour for the state (dabwrong_logic.h, tested in tests/)
+      const auto st = dabwrong::screen_state(z, t, target, tol, id(trend), ${trend_band}, ${nearly_band});
+      const char *label = st.label;
+      const bool dark_band = st.dark_band;   // white text on the blue and red bands
+      Color accent = c_muted;
+      switch (st.accent) {
+        case dabwrong::ACCENT_BLUE: accent = c_blue; break;
+        case dabwrong::ACCENT_GREEN: accent = c_green; break;
+        case dabwrong::ACCENT_AMBER: accent = c_amber; break;
+        case dabwrong::ACCENT_RED: accent = c_red; break;
+        default: break;
       }
 
       // Ready: the screen flashes green for a while after the alert, then stays on a green band

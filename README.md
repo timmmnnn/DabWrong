@@ -94,7 +94,7 @@ If you have an M5Stack AtomS3 (the one with the 0.85" screen), flash [firmware/d
 It's the same firmware underneath, with the same device name and entities, so the dashboard and automation work with either board. On the AtomS3, LED alerts turns the screen on or off and LED brightness sets the screen brightness.
 
 - **Wiring:** the same Grove cable. On the AtomS3, yellow is G2 (SDA) and white is G1 (SCL).
-- **Flashing:** keep `dabwrong-atoms3.yaml` next to `dabwrong.yaml`, since it builds on it, then run `esphome run firmware/dabwrong-atoms3.yaml`. In Home Assistant's ESPHome builder, put both files in the esphome folder.
+- **Flashing:** keep `dabwrong-atoms3.yaml` next to `dabwrong.yaml` and `dabwrong_logic.h`, since it builds on them, then run `esphome run firmware/dabwrong-atoms3.yaml`. In Home Assistant's ESPHome builder, put all three files in the esphome folder.
 - **Button:** press the screen to stop a flash or the buzzer, or hold it for a second to turn the buzzer on or off. An optional buzzer goes between G5 and GND.
 - **Heat:** M5Stack rates the AtomS3 to 40 °C, lower than the Atom Matrix, so keep it well clear of the banger. It has the same 24 mm footprint as the Matrix, but nobody has test-fitted it in the printed shell yet.
 
@@ -154,7 +154,7 @@ About an hour, most of it soldering and the first flash.
 
    <a href="https://timmmnnn.github.io/DabWrong/"><img alt="Install DabWrong from your browser" src="https://img.shields.io/badge/Install-from_your_browser-0A5AFF?style=for-the-badge"></a>
 
-   Already use ESPHome? Create a device, paste in [firmware/dabwrong.yaml](firmware/dabwrong.yaml), add your secrets and install over USB-C:
+   Already use ESPHome? Create a device, paste in [firmware/dabwrong.yaml](firmware/dabwrong.yaml), put [firmware/dabwrong_logic.h](firmware/dabwrong_logic.h) next to it, add your secrets and install over USB-C:
 
    ```bash
    esphome run firmware/dabwrong.yaml
@@ -194,6 +194,7 @@ The [build guide](docs/build-guide.md) walks through each step, from the parts l
 | [Housing](hardware/housing/) | OpenSCAD model, print files, renders and fit notes |
 | [Bill of materials](hardware/bill-of-materials.md) and [wiring](hardware/wiring.md) | parts, costs and connections |
 | [Brand](brand/) | logo, colours, type and voice |
+| [Logic tests](tests/) | the ready, alert, dunk and demo logic, tested on a computer |
 | [Safety](docs/safety.md) | read this one |
 
 ## Roadmap

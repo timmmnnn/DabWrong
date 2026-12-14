@@ -1,0 +1,634 @@
+// Tests for firmware/dabwrong_logic.h: the states, the ready alert in each "Alert when"
+// setting, hysteresis, the dunk alarm, a missing sensor, demo mode, and what the LED
+// grid and the AtomS3 screen show. Run with tests/run.sh.
+//
+// The defaults below match the firmware's: target 250 °C, ready window ±8, idle below
+// 60, hysteresis 2, dunk alarm at 120, alert when cooling down.
+
+#include "check.h"
+#include "dabwrong_logic.h"
+
+#include <vector>
+
+using namespace dabwrong;
+
+namespace {
+
+Settings defaults(int alert_when = ALERT_COOLING_DOWN) {
+  return Settings{250.0f, 8.0f, 60.0f, 2.0f, 120.0f, alert_when};
+}
+
+// A device fed one reading at a time, counting what the logic asks for.
+struct Device {
+  Settings s;
+  Memory mem;
+  int alerts = 0;
+  int dunks = 0;
+  int changes = 0;
+  int stop_flashes = 0;
+  std::vector<int> zones;      // every zone it moved into, in order
+  std::vector<float> alert_at; // the readings that sounded the ready alert
+
+  explicit Device(Settings settings) : s(settings) {}
+
+  Outcome read(float t) {
+    const Outcome out = evaluate(mem, t, s);
+    if (out.dunk) dunks++;
+    if (out.changed) {
+      changes++;
+      zones.push_back(mem.zone);
+    }
+    if (out.stop_flash) stop_flashes++;
+    if (out.ready_alert) {
+      alerts++;
+      alert_at.push_back(t);
+    }
+    return out;
+  }
+
+  // Readings from `from` to `to` in steps of `step` (either direction), both ends included.
+  void ramp(float from, float to, float step = 0.5f) {
+    if (from <= to) {
+      for (float t = from; t <= to + 1e-3f; t += step) read(t);
+    } else {
+      for (float t = from; t >= to - 1e-3f; t -= step) read(t);
+    }
+  }
+
+  void reset_counts() {
+    alerts = dunks = changes = stop_flashes = 0;
+    zones.clear();
+    alert_at.clear();
+  }
+};
+
+const std::vector<int> HEAT_UP_PAST{ZONE_IDLE, ZONE_BELOW, ZONE_READY, ZONE_TOO_HOT};
+const std::vector<int> COOL_DOWN{ZONE_READY, ZONE_BELOW, ZONE_IDLE};
+
+}  // namespace
+
+// ---------- States ----------
+
+TEST(state_names) {
+  CHECK_EQ(zone_name(ZONE_UNKNOWN), "Idle");
+  CHECK_EQ(zone_name(ZONE_IDLE), "Idle");
+  CHECK_EQ(zone_name(ZONE_BELOW), "Below target");
+  CHECK_EQ(zone_name(ZONE_READY), "Ready");
+  CHECK_EQ(zone_name(ZONE_TOO_HOT), "Too hot");
+}
+
+TEST(zone_boundaries) {
+  // Ready window is 242 to 258 inclusive
+  CHECK_EQ(classify(59.9f, 250, 8, 60), (int) ZONE_IDLE);
+  CHECK_EQ(classify(60.0f, 250, 8, 60), (int) ZONE_BELOW);
+  CHECK_EQ(classify(241.9f, 250, 8, 60), (int) ZONE_BELOW);
+  CHECK_EQ(classify(242.0f, 250, 8, 60), (int) ZONE_READY);
+  CHECK_EQ(classify(258.0f, 250, 8, 60), (int) ZONE_READY);
+  CHECK_EQ(classify(258.1f, 250, 8, 60), (int) ZONE_TOO_HOT);
+}
+
+TEST(first_reading_after_boot_sets_the_state_without_an_alert) {
+  for (int mode : {ALERT_COOLING_DOWN, ALERT_HEATING_UP, ALERT_BOTH}) {
+    Device d(defaults(mode));
+    CHECK_EQ(d.mem.zone, (int) ZONE_UNKNOWN);
+    const Outcome out = d.read(250);
+    CHECK(out.changed);
+    CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+    CHECK_EQ(d.alerts, 0);
+  }
+}
+
+TEST(a_steady_reading_changes_nothing) {
+  Device d(defaults());
+  d.read(150);
+  d.reset_counts();
+  for (int i = 0; i < 100; i++) d.read(150);
+  CHECK_EQ(d.changes, 0);
+  CHECK_EQ(d.alerts, 0);
+}
+
+// ---------- Heat-up past the window ----------
+
+TEST(heat_up_past_the_window_alerts_only_when_set_to_heating_up_or_both) {
+  struct Case {
+    int mode;
+    int alerts;
+  };
+  for (Case c : {Case{ALERT_COOLING_DOWN, 0}, Case{ALERT_HEATING_UP, 1}, Case{ALERT_BOTH, 1}}) {
+    Device d(defaults(c.mode));
+    d.ramp(22, 350);
+    CHECK(d.zones == HEAT_UP_PAST);
+    CHECK_EQ(d.alerts, c.alerts);
+    if (c.alerts == 1) CHECK_EQ(d.alert_at[0], 242.0f);  // as soon as it enters the window
+  }
+}
+
+TEST(heating_straight_from_idle_into_the_window_counts_as_heating) {
+  // A jump from idle straight into the window, as a reading can after a gap
+  Device d(defaults(ALERT_HEATING_UP));
+  d.read(40);
+  d.read(250);
+  CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+  CHECK_EQ(d.alerts, 1);
+}
+
+// ---------- Cooling into ready ----------
+
+TEST(cooling_into_the_window_alerts_only_when_set_to_cooling_down_or_both) {
+  struct Case {
+    int mode;
+    int alerts;
+  };
+  for (Case c : {Case{ALERT_COOLING_DOWN, 1}, Case{ALERT_HEATING_UP, 0}, Case{ALERT_BOTH, 1}}) {
+    Device d(defaults(c.mode));
+    d.ramp(22, 350);
+    d.reset_counts();
+    d.ramp(350, 250);
+    CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+    CHECK_EQ(d.alerts, c.alerts);
+    if (c.alerts == 1) CHECK_EQ(d.alert_at[0], 258.0f);  // as soon as it enters the window
+  }
+}
+
+TEST(a_whole_session_alerts_once_per_pass_through_the_window) {
+  struct Case {
+    int mode;
+    int alerts;
+  };
+  for (Case c : {Case{ALERT_COOLING_DOWN, 1}, Case{ALERT_HEATING_UP, 1}, Case{ALERT_BOTH, 2}}) {
+    Device d(defaults(c.mode));
+    d.ramp(22, 350);
+    d.ramp(350, 22);
+    CHECK_EQ(d.alerts, c.alerts);
+    CHECK_EQ(d.mem.zone, (int) ZONE_IDLE);
+  }
+}
+
+TEST(cooling_through_the_window_and_on_down) {
+  Device d(defaults());
+  d.ramp(22, 350);
+  d.reset_counts();
+  d.ramp(350, 22);
+  const std::vector<int> expected{ZONE_READY, ZONE_BELOW, ZONE_IDLE};
+  CHECK(d.zones == expected);
+}
+
+TEST(going_back_into_the_window_from_below_counts_as_heating) {
+  // Cooled out of the window, then a quick torch hit brings it back up
+  Device cooling(defaults(ALERT_COOLING_DOWN));
+  Device heating(defaults(ALERT_HEATING_UP));
+  for (Device *d : {&cooling, &heating}) {
+    d->ramp(22, 350);
+    d->ramp(350, 230);
+    d->reset_counts();
+    d->ramp(230, 250);
+  }
+  CHECK_EQ(cooling.alerts, 0);
+  CHECK_EQ(heating.alerts, 1);
+}
+
+TEST(leaving_ready_stops_the_flash_and_arriving_does_not) {
+  Device d(defaults());
+  d.read(300);
+  CHECK(d.read(250).stop_flash == false);  // into Ready
+  CHECK(d.read(230).stop_flash);           // out of Ready
+  CHECK(d.read(30).stop_flash);            // any other change
+}
+
+// ---------- Hysteresis: no flapping ----------
+
+TEST(ready_holds_within_hysteresis_of_the_window) {
+  Device d(defaults(ALERT_BOTH));
+  d.read(250);
+  d.reset_counts();
+  // Window 242 to 258, hysteresis 2: anything from 240 to 260 keeps it Ready
+  for (float t : {241.0f, 240.0f, 259.0f, 260.0f, 240.5f, 259.5f, 250.0f}) d.read(t);
+  CHECK_EQ(d.changes, 0);
+  CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+
+  d.read(239.9f);
+  CHECK_EQ(d.mem.zone, (int) ZONE_BELOW);
+  d.read(250);
+  d.read(260.1f);
+  CHECK_EQ(d.mem.zone, (int) ZONE_TOO_HOT);
+}
+
+TEST(noise_at_the_top_edge_while_cooling_alerts_once) {
+  Device d(defaults(ALERT_COOLING_DOWN));
+  d.read(300);
+  d.reset_counts();
+  for (int i = 0; i < 40; i++) d.read(i % 2 ? 259.0f : 257.5f);  // ±0.75 around the edge
+  CHECK_EQ(d.alerts, 1);
+  CHECK_EQ(d.changes, 1);
+  CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+}
+
+TEST(noise_at_the_bottom_edge_while_heating_alerts_once) {
+  Device d(defaults(ALERT_HEATING_UP));
+  d.read(200);
+  d.reset_counts();
+  for (int i = 0; i < 40; i++) d.read(i % 2 ? 241.0f : 242.5f);
+  CHECK_EQ(d.alerts, 1);
+  CHECK_EQ(d.changes, 1);
+}
+
+TEST(too_hot_has_no_hysteresis_on_the_way_down) {
+  // Leaving Too hot happens as soon as the reading is back in the window
+  Device d(defaults());
+  d.read(300);
+  d.read(258.0f);
+  CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+}
+
+TEST(idle_holds_until_clearly_above_the_idle_point) {
+  Device d(defaults());
+  d.read(30);
+  d.reset_counts();
+  for (float t : {60.0f, 61.0f, 61.9f, 60.5f}) d.read(t);
+  CHECK_EQ(d.changes, 0);
+  d.read(62.0f);
+  CHECK_EQ(d.mem.zone, (int) ZONE_BELOW);
+  // Back down: idle again as soon as it's below the idle point
+  d.read(59.9f);
+  CHECK_EQ(d.mem.zone, (int) ZONE_IDLE);
+}
+
+// ---------- Settings changed from Home Assistant ----------
+
+TEST(raising_the_target_mid_session_moves_the_state) {
+  Device d(defaults(ALERT_BOTH));
+  d.read(250);
+  d.reset_counts();
+  d.s.target = 300;  // window now 292 to 308
+  d.read(250);
+  CHECK_EQ(d.mem.zone, (int) ZONE_BELOW);
+  d.s.target = 200;  // window now 192 to 208
+  d.read(250);
+  CHECK_EQ(d.mem.zone, (int) ZONE_TOO_HOT);
+  CHECK_EQ(d.alerts, 0);
+}
+
+TEST(widening_the_window_brings_a_reading_into_ready) {
+  Device d(defaults(ALERT_BOTH));
+  d.read(270);
+  CHECK_EQ(d.mem.zone, (int) ZONE_TOO_HOT);
+  d.s.tolerance = 25;
+  d.read(270);
+  CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+  CHECK_EQ(d.alerts, 1);  // counts as cooling into the window
+}
+
+// ---------- Dunk alarm ----------
+
+TEST(dunk_alarm_fires_once_after_a_hot_session) {
+  Device d(defaults());
+  d.ramp(22, 350);
+  CHECK_EQ(d.dunks, 0);
+  CHECK(d.mem.session_hot);
+  d.ramp(350, 22);
+  CHECK_EQ(d.dunks, 1);
+  CHECK(!d.mem.session_hot);
+}
+
+TEST(dunk_alarm_fires_as_it_drops_below_the_dunk_temperature) {
+  Device d(defaults());
+  d.read(250);
+  CHECK(!d.read(120.0f).dunk);  // not below yet
+  CHECK(d.read(119.5f).dunk);
+  CHECK(!d.read(119.0f).dunk);  // once only
+}
+
+TEST(dunk_alarm_needs_the_banger_to_reach_the_window_first) {
+  Device d(defaults());
+  d.ramp(22, 241.5f);  // just short of the window
+  d.ramp(241.5f, 22);
+  CHECK_EQ(d.dunks, 0);
+}
+
+TEST(dunk_alarm_arms_again_for_the_next_session) {
+  Device d(defaults());
+  for (int session = 0; session < 3; session++) {
+    d.ramp(22, 300);
+    d.ramp(300, 22);
+  }
+  CHECK_EQ(d.dunks, 3);
+}
+
+TEST(dunk_alarm_is_the_same_in_every_alert_setting) {
+  for (int mode : {ALERT_COOLING_DOWN, ALERT_HEATING_UP, ALERT_BOTH}) {
+    Device d(defaults(mode));
+    d.ramp(22, 300);
+    d.ramp(300, 22);
+    CHECK_EQ(d.dunks, 1);
+  }
+}
+
+TEST(dunk_alarm_follows_its_temperature_setting) {
+  Device d(defaults());
+  d.s.dunk_temp = 80;
+  d.read(250);
+  CHECK(!d.read(100).dunk);
+  CHECK(d.read(79).dunk);
+}
+
+TEST(dunk_alarm_above_the_bottom_of_the_window_fires_on_the_way_up_current_behaviour) {
+  // Known quirk, kept as it is: with a dunk temperature above the bottom of the ready
+  // window (here target 120 ±8, dunk 150), the alarm arms and fires during heat-up,
+  // and again each time a reading between 112 and 150 arrives after a hotter one.
+  Device d(defaults());
+  d.s.target = 120;
+  d.s.dunk_temp = 150;
+  d.ramp(22, 200, 1);
+  CHECK(d.dunks >= 1);
+}
+
+// ---------- Sensor missing or not a number ----------
+
+TEST(a_missing_reading_changes_nothing) {
+  Device d(defaults(ALERT_BOTH));
+  d.ramp(22, 300);
+  d.ramp(300, 250);
+  const Memory before = d.mem;
+  d.reset_counts();
+  for (int i = 0; i < 20; i++) {
+    const Outcome out = d.read(NAN);
+    CHECK(!out.changed && !out.dunk && !out.ready_alert && !out.stop_flash);
+  }
+  CHECK_EQ(d.mem.zone, before.zone);
+  CHECK_EQ(d.mem.session_hot, before.session_hot);
+}
+
+TEST(a_missing_reading_keeps_the_last_state_current_behaviour) {
+  // Kept as it is: if the sensor drops out while Ready, the State stays "Ready" until
+  // a real reading arrives (the LED grid and screen show the reading is missing).
+  Device d(defaults());
+  d.read(250);
+  d.read(NAN);
+  CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+}
+
+TEST(no_reading_at_boot_leaves_the_state_unknown) {
+  Device d(defaults());
+  d.read(NAN);
+  CHECK_EQ(d.mem.zone, (int) ZONE_UNKNOWN);
+  CHECK_EQ(d.changes, 0);
+}
+
+TEST(readings_carry_on_normally_after_a_gap) {
+  Device d(defaults(ALERT_COOLING_DOWN));
+  d.ramp(22, 300);
+  d.read(NAN);
+  d.read(NAN);
+  d.ramp(300, 250);
+  CHECK_EQ(d.alerts, 1);
+  CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+}
+
+TEST(emissivity_correction) {
+  // Emissivity 1.0 (or out of range): the reading is used as it is
+  CHECK_EQ(correct_emissivity(250, 1.0f, 30), 250.0f);
+  CHECK_EQ(correct_emissivity(250, 0.999f, 30), 250.0f);
+  CHECK_EQ(correct_emissivity(250, 0.05f, 30), 250.0f);
+  // No ambient or no emissivity yet: as it is
+  CHECK_EQ(correct_emissivity(250, 0.95f, NAN), 250.0f);
+  CHECK_EQ(correct_emissivity(250, NAN, 30), 250.0f);
+  // A surface that emits less reads low, so the correction raises it
+  const float c95 = correct_emissivity(250, 0.95f, 30);
+  const float c80 = correct_emissivity(250, 0.80f, 30);
+  CHECK(c95 > 250.0f && c95 < 265.0f);
+  CHECK(c80 > c95);
+  // A missing reading stays missing
+  CHECK(std::isnan(correct_emissivity(NAN, 0.95f, 30)));
+}
+
+// ---------- Demo mode ----------
+
+namespace {
+
+struct DemoRun {
+  Device dev;
+  Demo demo;
+  uint32_t now;
+  int cycles = 0;          // completed heat-up to rest cycles
+  float peak = -1000;
+  bool left_ready_while_holding = false;
+  std::vector<int> phases;  // every phase it moved into
+
+  DemoRun(Settings s, uint32_t start_ms = 1000) : dev(s), demo(demo_start(22, start_ms)), now(start_ms) {}
+
+  // Runs the firmware's 250 ms demo tick for `seconds`
+  void run(float seconds) {
+    const int ticks = (int) (seconds * 4);
+    for (int i = 0; i < ticks; i++) {
+      now += 250;
+      const int before = demo.phase;
+      demo_step(demo, now, 0.25f, 22, dev.s.target, dev.s.tolerance, 90);
+      if (demo.phase != before) {
+        phases.push_back(demo.phase);
+        if (demo.phase == DEMO_HEAT) cycles++;
+      }
+      peak = std::max(peak, demo.t);
+      dev.read(demo.t);
+      if (demo.phase == DEMO_HOLD && before == DEMO_HOLD && dev.mem.zone != ZONE_READY)
+        left_ready_while_holding = true;
+    }
+  }
+};
+
+}  // namespace
+
+TEST(demo_cycle_goes_through_every_phase_in_order) {
+  DemoRun r(defaults());
+  r.run(400);
+  const std::vector<int> one{DEMO_PEAK, DEMO_COOL_TO_TARGET, DEMO_HOLD, DEMO_COOL_DOWN, DEMO_REST, DEMO_HEAT};
+  CHECK(r.phases.size() >= one.size());
+  CHECK(std::vector<int>(r.phases.begin(), r.phases.begin() + one.size()) == one);
+  CHECK(r.cycles >= 2);  // and then it repeats
+}
+
+TEST(demo_cycle_takes_about_three_minutes) {
+  DemoRun r(defaults());
+  while (r.cycles == 0 && r.now < 600000) r.run(0.25f);
+  const float seconds = (r.now - 1000) / 1000.0f;
+  CHECK(seconds > 150 && seconds < 220);
+}
+
+TEST(demo_pauses_at_the_peak_holds_and_rests_for_the_set_times) {
+  DemoRun r(defaults());
+  uint32_t entered[6] = {};
+  float seconds_in[6] = {};
+  int last = r.demo.phase;
+  entered[last] = r.now;
+  while (r.cycles == 0) {
+    r.run(0.25f);
+    if (r.demo.phase != last) {
+      seconds_in[last] = (r.now - entered[last]) / 1000.0f;
+      last = r.demo.phase;
+      entered[last] = r.now;
+    }
+  }
+  CHECK_NEAR(seconds_in[DEMO_PEAK], 4, 0.3);
+  CHECK_NEAR(seconds_in[DEMO_HOLD], 20, 0.3);
+  CHECK_NEAR(seconds_in[DEMO_REST], 10, 0.3);
+  CHECK(seconds_in[DEMO_HEAT] > 10 && seconds_in[DEMO_HEAT] < 30);   // about 20 s
+  CHECK(seconds_in[DEMO_COOL_DOWN] > 60 && seconds_in[DEMO_COOL_DOWN] < 120);  // about 1.5 minutes
+}
+
+TEST(demo_peaks_past_the_window_and_holds_in_it) {
+  DemoRun r(defaults());
+  r.run(200);
+  CHECK_NEAR(r.peak, 250 + 8 + 90, 0.01);
+  CHECK(!r.left_ready_while_holding);
+}
+
+TEST(demo_drives_the_same_states_and_alerts_as_a_real_session) {
+  struct Case {
+    int mode;
+    int alerts;
+  };
+  for (Case c : {Case{ALERT_COOLING_DOWN, 1}, Case{ALERT_HEATING_UP, 1}, Case{ALERT_BOTH, 2}}) {
+    DemoRun r(defaults(c.mode));
+    while (r.cycles == 0) r.run(0.25f);
+    const std::vector<int> expected{ZONE_IDLE, ZONE_BELOW, ZONE_READY, ZONE_TOO_HOT,
+                                    ZONE_READY, ZONE_BELOW, ZONE_IDLE};
+    CHECK(r.dev.zones == expected);
+    CHECK_EQ(r.dev.alerts, c.alerts);
+    CHECK_EQ(r.dev.dunks, 1);
+    // The second cycle does the same again
+    r.dev.reset_counts();
+    while (r.cycles == 1) r.run(0.25f);
+    CHECK_EQ(r.dev.alerts, c.alerts);
+    CHECK_EQ(r.dev.dunks, 1);
+  }
+}
+
+TEST(demo_completes_at_the_extremes_of_the_settings) {
+  // Lowest and highest target, narrowest and widest window
+  for (float target : {90.0f, 250.0f, 370.0f}) {
+    for (float tol : {2.0f, 30.0f}) {
+      Settings s = defaults();
+      s.target = target;
+      s.tolerance = tol;
+      DemoRun r(s);
+      r.run(600);
+      CHECK(r.cycles >= 2);
+      CHECK(!r.left_ready_while_holding);
+    }
+  }
+}
+
+TEST(demo_follows_a_target_changed_mid_cycle) {
+  DemoRun r(defaults());
+  r.run(30);  // past the peak, cooling
+  r.dev.s.target = 200;
+  r.run(400);
+  CHECK(r.cycles >= 1);
+  CHECK(!r.left_ready_while_holding);
+}
+
+TEST(demo_timing_survives_the_millis_clock_wrapping) {
+  // millis() wraps to 0 after about 49 days
+  Demo d{348.0f, DEMO_PEAK, 0xFFFFF000u};
+  demo_step(d, 0x00000100u, 0.25f, 22, 250, 8, 90);  // 4.35 s later, across the wrap
+  CHECK_EQ(d.phase, (int) DEMO_COOL_TO_TARGET);
+  Demo e{348.0f, DEMO_PEAK, 0xFFFFF000u};
+  demo_step(e, 0xFFFFF100u, 0.25f, 22, 250, 8, 90);  // only 0.25 s later
+  CHECK_EQ(e.phase, (int) DEMO_PEAK);
+}
+
+// ---------- Atom Matrix LED grid ----------
+
+TEST(led_bar_fills_while_heating) {
+  // Below target: one LED at the idle point, all 25 at the bottom of the window
+  CHECK_EQ(led_bar(ZONE_BELOW, 60, 250, 8, 60, 15, 150).lit, 1);
+  CHECK_EQ(led_bar(ZONE_BELOW, 151, 250, 8, 60, 15, 150).lit, 13);
+  CHECK_EQ(led_bar(ZONE_BELOW, 241.9f, 250, 8, 60, 15, 150).lit, 25);
+}
+
+TEST(led_bar_empties_while_cooling_and_turns_amber_when_almost_there) {
+  const Bar just_over = led_bar(ZONE_TOO_HOT, 259, 250, 8, 60, 15, 150);
+  CHECK_EQ(just_over.lit, 1);
+  CHECK(just_over.amber);
+  CHECK(led_bar(ZONE_TOO_HOT, 273, 250, 8, 60, 15, 150).amber);    // 15 over: still amber
+  CHECK(!led_bar(ZONE_TOO_HOT, 274, 250, 8, 60, 15, 150).amber);   // 16 over: red
+  CHECK_EQ(led_bar(ZONE_TOO_HOT, 408, 250, 8, 60, 15, 150).lit, 25);
+  CHECK_EQ(led_bar(ZONE_TOO_HOT, 600, 250, 8, 60, 15, 150).lit, 25);
+}
+
+TEST(led_bar_handles_a_window_below_the_idle_point) {
+  // Target 90 ±30 puts the window's bottom at the idle point: no divide by zero
+  const Bar b = led_bar(ZONE_BELOW, 60, 90, 30, 60, 15, 150);
+  CHECK(b.lit >= 1 && b.lit <= 25);
+}
+
+// ---------- AtomS3 screen ----------
+
+TEST(screen_words_for_each_state) {
+  const float band = 0.3f, nearly = 15;
+  CHECK_EQ(screen_state(ZONE_READY, NAN, 250, 8, 0, band, nearly).label, "NO READING");
+  CHECK_EQ(screen_state(ZONE_UNKNOWN, 25, 250, 8, 0, band, nearly).label, "IDLE");
+  CHECK_EQ(screen_state(ZONE_IDLE, 40, 250, 8, 0, band, nearly).label, "IDLE");
+  CHECK_EQ(screen_state(ZONE_BELOW, 200, 250, 8, 2.0f, band, nearly).label, "HEATING");
+  CHECK_EQ(screen_state(ZONE_BELOW, 200, 250, 8, 0.0f, band, nearly).label, "HEATING");
+  CHECK_EQ(screen_state(ZONE_BELOW, 200, 250, 8, -1.0f, band, nearly).label, "TOO COOL");
+  CHECK_EQ(screen_state(ZONE_READY, 250, 250, 8, -1.0f, band, nearly).label, "READY");
+  CHECK_EQ(screen_state(ZONE_TOO_HOT, 265, 250, 8, -1.0f, band, nearly).label, "ALMOST");
+  CHECK_EQ(screen_state(ZONE_TOO_HOT, 265, 250, 8, 1.0f, band, nearly).label, "TOO HOT");
+  CHECK_EQ(screen_state(ZONE_TOO_HOT, 320, 250, 8, -1.0f, band, nearly).label, "COOLING");
+  CHECK_EQ(screen_state(ZONE_TOO_HOT, 320, 250, 8, 1.0f, band, nearly).label, "TOO HOT");
+}
+
+TEST(screen_colours_for_each_state) {
+  const float band = 0.3f, nearly = 15;
+  CHECK_EQ((int) screen_state(ZONE_IDLE, 40, 250, 8, 0, band, nearly).accent, (int) ACCENT_MUTED);
+  CHECK_EQ((int) screen_state(ZONE_BELOW, 200, 250, 8, 0, band, nearly).accent, (int) ACCENT_BLUE);
+  CHECK_EQ((int) screen_state(ZONE_READY, 250, 250, 8, 0, band, nearly).accent, (int) ACCENT_GREEN);
+  CHECK_EQ((int) screen_state(ZONE_TOO_HOT, 265, 250, 8, 1, band, nearly).accent, (int) ACCENT_AMBER);
+  CHECK_EQ((int) screen_state(ZONE_TOO_HOT, 320, 250, 8, 1, band, nearly).accent, (int) ACCENT_RED);
+  // White text on the blue and red bands only
+  CHECK(screen_state(ZONE_BELOW, 200, 250, 8, 0, band, nearly).dark_band);
+  CHECK(screen_state(ZONE_TOO_HOT, 320, 250, 8, -1, band, nearly).dark_band);
+  CHECK(!screen_state(ZONE_TOO_HOT, 265, 250, 8, -1, band, nearly).dark_band);
+  CHECK(!screen_state(ZONE_READY, 250, 250, 8, 0, band, nearly).dark_band);
+}
+
+TEST(screen_trend) {
+  CHECK_EQ(next_trend(5.0f, NAN, 200), 0.0f);
+  CHECK_EQ(next_trend(5.0f, 200, NAN), 0.0f);
+  // Rising a steady 2 °C a second settles at +2
+  float trend = 0, last = 100;
+  for (int i = 1; i <= 30; i++) {
+    const float t = 100 + 2.0f * i;
+    trend = next_trend(trend, t, last);
+    last = t;
+  }
+  CHECK_NEAR(trend, 2.0, 0.01);
+}
+
+TEST(screen_follows_a_demo_cool_down) {
+  // Through a demo cycle the screen reads TOO HOT on the way up past the window,
+  // COOLING then ALMOST on the way down, READY, then IDLE at the end
+  DemoRun r(defaults());
+  float trend = 0, last = NAN;
+  std::vector<std::string> seen;
+  for (int s = 0; s < 200; s++) {
+    r.run(1);
+    trend = next_trend(trend, r.demo.t, last);
+    last = r.demo.t;
+    const char *label = screen_state(r.dev.mem.zone, r.demo.t, 250, 8, trend, 0.3f, 15).label;
+    if (seen.empty() || seen.back() != label) seen.push_back(label);
+  }
+  auto index_of = [&](const char *label, size_t from) {
+    for (size_t i = from; i < seen.size(); i++)
+      if (seen[i] == label) return (int) i;
+    return -1;
+  };
+  const int heating = index_of("HEATING", 0);
+  const int too_hot = index_of("TOO HOT", heating);
+  const int cooling = index_of("COOLING", too_hot);
+  const int almost = index_of("ALMOST", cooling);
+  const int ready = index_of("READY", almost);
+  const int idle = index_of("IDLE", ready);
+  CHECK(heating >= 0 && too_hot > heating && cooling > too_hot && almost > cooling && ready > almost &&
+        idle > ready);
+}
