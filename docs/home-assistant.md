@@ -1,0 +1,67 @@
+# Home Assistant setup
+
+Everything is set from Home Assistant. The device keeps its settings in flash, so it works the same away from Wi-Fi.
+
+## Settings
+
+| Setting | Range | Default | What it does |
+| --- | --- | --- | --- |
+| Target temperature | 90 to 370 °C | 250 °C | the temperature you want to dab at |
+| Ready window (plus or minus) | 2 to 30 °C | 8 °C | how close counts as ready |
+| Alert when | Cooling down, Heating up, Both | Cooling down | which direction triggers the ready alert |
+| Emissivity | 0.50 to 1.00 | 0.95 | surface correction for quartz; see calibration |
+| Temperature offset | −40 to 40 °C | 0 | added to every reading; see calibration |
+| Dunk alarm | on or off | off | alarm when the banger cools to cleaning temperature |
+| Dunk alarm temperature | 60 to 200 °C | 120 °C | when the dunk alarm fires |
+| LED brightness | 10 to 100 % | 60 % | grid brightness |
+| LED alerts | on or off | on | the grid at all |
+| Buzzer | on or off | on | sound on the device, if a buzzer is fitted |
+| Test alert | button | | plays the ready alert to check the grid, buzzer and automation |
+
+## Readouts
+
+| Entity | What it shows |
+| --- | --- |
+| Surface temperature | corrected banger temperature, once a second |
+| State | Idle, Below target, Ready or Too hot |
+| At target | on while inside the ready window |
+| Sensor head too hot | on when the sensor body passes 70 °C |
+| Raw sensor reading | the uncorrected reading, for calibration (diagnostic) |
+
+## Events
+
+| Event | When | Data |
+| --- | --- | --- |
+| `esphome.dab_ready` | the banger reaches the ready window in the chosen direction | `temperature` |
+| `esphome.dab_dunk` | the banger cools to the dunk temperature after a session, once | `temperature` |
+
+## Phone alerts
+
+[homeassistant/automations.yaml](../homeassistant/automations.yaml) sends one notification for each event. Paste it into a new automation in YAML mode and change `notify.mobile_app_your_phone` to your own notify action, or to a TTS or speaker announcement.
+
+## Dashboard
+
+[homeassistant/dashboard.yaml](../homeassistant/dashboard.yaml) is a full DabWrong dashboard built from Home Assistant's own cards, so nothing needs installing. It has four sections: the banger (gauge, state, target, dunk alarm, and a green banner while it's ready), the last hour's temperature against the target, the settings, and calibration.
+
+![DabWrong dashboard preview](images/dashboard-preview.png)
+
+The preview is a mockup with sample values.
+
+To add it: Settings > Dashboards > Add dashboard > New dashboard from scratch, name it DabWrong, open it, then the pencil > three dots > Raw configuration editor, and paste the whole file in.
+
+### Just one card
+
+```yaml
+type: entities
+title: DabWrong
+entities:
+  - entity: sensor.dabwrong_surface_temperature
+  - entity: sensor.dabwrong_state
+  - entity: number.dabwrong_target_temperature
+  - entity: number.dabwrong_ready_window_plus_or_minus
+  - entity: select.dabwrong_alert_when
+  - entity: switch.dabwrong_dunk_alarm
+  - entity: switch.dabwrong_buzzer
+```
+
+Entity ids follow the device name. The State text sensor shows up as `sensor.dabwrong_state`. Check the ids under the device page if yours differ, and search and replace `dabwrong_` in the dashboard file if they do.

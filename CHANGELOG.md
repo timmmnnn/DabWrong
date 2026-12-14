@@ -1,0 +1,18 @@
+# Changelog
+
+## Unreleased
+
+- First draft of the 3D-printed housing in hardware/housing/: parametric OpenSCAD model, STL files for the base, sensor pod, pod cap and drip hood, renders, and print and material notes. Not yet printed.
+- Brand: tick grid logo, colours taken from the LED states, type, voice and taglines in `brand/`. Logo added to the README.
+- Home Assistant dashboard (homeassistant/dashboard.yaml) with a preview image, built-in cards only.
+- Fixed the example card in docs/home-assistant.md: the state entity is sensor.dabwrong_state.
+
+## 0.1 (2026-12-14)
+
+- First version, named DabWrong.
+- ESPHome firmware for the M5Stack Atom Matrix with an MLX90614-DCI 5° sensor on the Grove port.
+- Ready alert on the LED grid, optional buzzer, and a Home Assistant event.
+- Optional dunk alarm when the banger cools to cleaning temperature.
+- Emissivity (default 0.95) and offset calibration from Home Assistant; raw reading as a diagnostic.
+- Sensor head over-temperature warning.
+- Build, Home Assistant, placement and calibration, usage, troubleshooting and safety docs.

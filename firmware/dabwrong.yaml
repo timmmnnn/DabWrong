@@ -1,0 +1,505 @@
+# DabWrong firmware for the M5Stack Atom Matrix + MLX90614-DCI (5°) on the Grove port.
+# See docs/build-guide.md. Checked with ESPHome 2026.11.3.
+
+substitutions:
+  name: dabwrong
+  friendly_name: DabWrong
+  idle_below: "60"      # °C: below this the device counts as idle
+  hysteresis: "2"       # °C: stops the state flickering at a boundary
+  head_max: "70"        # °C: warn when the sensor body itself gets this hot
+  nearly_band: "15"     # °C above the ready window where the grid turns amber
+  hot_span: "150"       # °C above the window that fills the whole grid red
+  flash_seconds: "20"   # how long the grid flashes green when ready
+  buzzer_pin: GPIO22    # optional passive buzzer, between this pin and GND
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  on_boot:
+    priority: -100
+    then:
+      - text_sensor.template.publish:
+          id: state_text
+          state: "Idle"
+      - script.execute: update_led
+
+esp32:
+  board: m5stack-atom
+  framework:
+    type: esp-idf
+
+# All settings live in Home Assistant as entities and are restored on the device
+# after a reboot, so it keeps working away from Home Assistant with the last values.
+# Keep the api / ota / wifi blocks the ESPHome dashboard generated for you if you prefer,
+# but keep the two reboot_timeout: 0s lines.
+logger:
+
+api:
+  encryption:
+    key: !secret dab_api_key
+  reboot_timeout: 0s   # keep working away from Home Assistant (portable use)
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  reboot_timeout: 0s   # keep working with no Wi-Fi in range
+  ap: {}
+
+captive_portal:
+
+# ---------- Hardware: M5Stack Atom Matrix ----------
+# Grove port: yellow G26 = SDA, white G32 = SCL. If the sensor isn't found, swap these two.
+i2c:
+  sda: GPIO26
+  scl: GPIO32
+  frequency: 100kHz   # MLX90614 SMBus max is 100 kHz
+
+# Optional passive buzzer on the header pins. Harmless if nothing is wired.
+output:
+  - platform: ledc
+    id: buzzer_out
+    pin: ${buzzer_pin}
+
+rtttl:
+  id: beeper
+  output: buzzer_out
+
+# 5x5 WS2812C grid on G27. M5Stack warns that high brightness can damage the
+# LEDs and the acrylic panel, so colours are capped at 40% in hardware and the
+# default brightness is 60% of that.
+light:
+  - platform: esp32_rmt_led_strip
+    id: matrix
+    internal: true
+    pin: GPIO27
+    num_leds: 25
+    chipset: WS2812
+    channel_colors: GRB
+    color_correct: [40%, 40%, 40%]
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+    effects:
+      - addressable_lambda:
+          name: Dab status
+          update_interval: 50ms
+          lambda: |-
+            // Pixel 0 is the top-left LED, row by row.
+            it.all() = Color::BLACK;
+            const int z = id(zone);
+            const float t = id(surface_c);
+            const uint32_t now = millis();
+            const float head = id(head_temp).state;
+            const bool head_hot = !std::isnan(head) && head > ${head_max};
+
+            // Dunk alarm: whole grid flashes cyan
+            if ((int32_t) (id(dunk_until) - now) > 0) {
+              if (((now / 250) % 2) == 0) it.all() = Color(0, 200, 255);
+              return;
+            }
+
+            if (z <= 0 || std::isnan(t)) {
+              it[12] = Color(60, 60, 60);   // dim centre dot: powered and idle
+              if (head_hot && ((now / 500) % 2) == 0) { it[0] = Color(180, 0, 255); it[4] = Color(180, 0, 255); }
+              return;
+            }
+
+            const float target = id(target_temp).state;
+            const float tol = id(tolerance).state;
+
+            if (z == 2) {
+              // Ready: whole grid green, flashing for a while after the alert
+              const bool flashing = (int32_t) (id(flash_until) - now) > 0;
+              if (flashing && ((now / 250) % 2) == 1) return;
+              it.all() = Color(0, 255, 0);
+              return;
+            }
+
+            float f;
+            Color c;
+            if (z == 1) {
+              // Below target: blue bar that fills as it heats toward the window
+              const float lo = ${idle_below};
+              const float hi = target - tol;
+              f = (t - lo) / std::max(hi - lo, 1.0f);
+              c = Color(0, 90, 255);
+            } else {
+              // Too hot: red bar that empties as it cools; amber when nearly there
+              const float over = t - (target + tol);
+              f = over / ${hot_span};
+              c = over <= ${nearly_band} ? Color(255, 120, 0) : Color(255, 0, 0);
+            }
+            int lit = (int) ceilf(f * 25.0f);
+            if (lit < 1) lit = 1;
+            if (lit > 25) lit = 25;
+            for (int i = 0; i < lit; i++) {
+              const int row = 4 - i / 5;   // fill from the bottom row up
+              const int col = i % 5;
+              it[row * 5 + col] = c;
+            }
+            // Sensor head too hot: the two top corners blink purple over everything else
+            if (head_hot && ((now / 500) % 2) == 0) { it[0] = Color(180, 0, 255); it[4] = Color(180, 0, 255); }
+
+# ---------- State ----------
+globals:
+  - id: surface_c          # latest emissivity-corrected surface temperature
+    type: float
+    initial_value: 'NAN'
+  - id: zone               # -1 unknown, 0 idle, 1 below target, 2 ready, 3 too hot
+    type: int
+    initial_value: '-1'
+  - id: flash_until        # millis() until which the ready flash runs
+    type: uint32_t
+    initial_value: '0'
+  - id: dunk_until         # millis() until which the grid flashes cyan for the dunk alarm
+    type: uint32_t
+    initial_value: '0'
+  - id: session_hot        # set once the banger reaches the ready window; arms the dunk alarm
+    type: bool
+    initial_value: 'false'
+
+# ---------- Settings exposed to Home Assistant ----------
+number:
+  - platform: template
+    id: target_temp
+    name: Target temperature
+    icon: mdi:thermometer-check
+    unit_of_measurement: "°C"
+    device_class: temperature
+    min_value: 90
+    max_value: 370
+    step: 1
+    initial_value: 250
+    restore_value: true
+    optimistic: true
+    mode: box
+    on_value:
+      - script.execute: evaluate
+
+  - platform: template
+    id: tolerance
+    name: Ready window (plus or minus)
+    icon: mdi:arrow-expand-vertical
+    unit_of_measurement: "°C"
+    min_value: 2
+    max_value: 30
+    step: 1
+    initial_value: 8
+    restore_value: true
+    optimistic: true
+    entity_category: config
+    on_value:
+      - script.execute: evaluate
+
+  - platform: template
+    id: emissivity
+    name: Emissivity
+    icon: mdi:texture
+    min_value: 0.5
+    max_value: 1.0
+    step: 0.01
+    initial_value: 0.95   # the quartz value competitor devices publish; fine-tune when you calibrate
+    restore_value: true
+    optimistic: true
+    entity_category: config
+
+  - platform: template
+    id: temp_offset
+    name: Temperature offset
+    icon: mdi:plus-minus-variant
+    unit_of_measurement: "°C"
+    min_value: -40
+    max_value: 40
+    step: 0.5
+    initial_value: 0
+    restore_value: true
+    optimistic: true
+    entity_category: config
+
+  - platform: template
+    id: dunk_temp
+    name: Dunk alarm temperature
+    icon: mdi:cup-water
+    unit_of_measurement: "°C"
+    device_class: temperature
+    min_value: 60
+    max_value: 200
+    step: 1
+    initial_value: 120
+    restore_value: true
+    optimistic: true
+    entity_category: config
+
+  - platform: template
+    id: led_brightness
+    name: LED brightness
+    icon: mdi:brightness-6
+    unit_of_measurement: "%"
+    min_value: 10
+    max_value: 100
+    step: 5
+    initial_value: 60
+    restore_value: true
+    optimistic: true
+    entity_category: config
+    on_value:
+      - script.execute: update_led
+
+select:
+  - platform: template
+    id: alert_direction
+    name: Alert when
+    icon: mdi:swap-vertical
+    options:
+      - "Cooling down"
+      - "Heating up"
+      - "Both"
+    initial_option: "Cooling down"
+    optimistic: true
+    restore_value: true
+    entity_category: config
+
+switch:
+  - platform: template
+    id: sound_on
+    name: Buzzer
+    icon: mdi:volume-high
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+  - platform: template
+    id: led_on
+    name: LED alerts
+    icon: mdi:led-on
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      - script.execute: update_led
+    on_turn_off:
+      - script.execute: update_led
+
+  - platform: template
+    id: dunk_on
+    name: Dunk alarm
+    icon: mdi:cup-water
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+button:
+  - platform: template
+    name: Test alert
+    icon: mdi:bell-ring
+    entity_category: diagnostic
+    on_press:
+      - script.execute: ready_alert
+
+# ---------- Sensors ----------
+sensor:
+  - platform: mlx90614
+    update_interval: 250ms
+    ambient:
+      id: head_temp
+      name: Sensor head temperature
+      entity_category: diagnostic
+      filters:
+        - throttle_average: 5s
+    object:
+      id: raw_obj
+      internal: true
+      on_value:
+        then:
+          - lambda: |-
+              // Sensor runs at emissivity 1.0; correct in software so the
+              // Emissivity number can be changed live without EEPROM writes.
+              float t = x;
+              const float e = id(emissivity).state;
+              const float amb = id(head_temp).state;
+              if (!std::isnan(e) && e > 0.1f && e < 0.999f && !std::isnan(amb)) {
+                const float tm = x + 273.15f;
+                const float ta = amb + 273.15f;
+                const float t4 = (powf(tm, 4) - (1.0f - e) * powf(ta, 4)) / e;
+                if (t4 > 0) t = powf(t4, 0.25f) - 273.15f;
+              }
+              id(raw_reading).publish_state(x);
+              t += id(temp_offset).state;   // final trim from calibration
+              id(surface_c) = t;
+              id(surface_temp).publish_state(t);
+          - script.execute: evaluate
+
+  - platform: template
+    id: surface_temp
+    name: Surface temperature
+    icon: mdi:thermometer-high
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: never
+    filters:
+      - throttle_average: 1s   # 4 Hz logic on the device, 1 Hz to Home Assistant
+
+  # Uncorrected reading (emissivity 1.0, no offset). Use it when calibrating.
+  - platform: template
+    id: raw_reading
+    name: Raw sensor reading
+    unit_of_measurement: "°C"
+    device_class: temperature
+    accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+    filters:
+      - throttle_average: 1s
+
+binary_sensor:
+  - platform: template
+    name: At target
+    icon: mdi:check-circle
+    lambda: return id(zone) == 2;
+
+  - platform: template
+    name: Sensor head too hot
+    device_class: heat
+    lambda: |-
+      return !std::isnan(id(head_temp).state) && id(head_temp).state > ${head_max};
+
+  # Button under the LED panel (press the whole face)
+  - platform: gpio
+    id: front_button
+    internal: true
+    pin:
+      number: GPIO39
+      inverted: true
+    on_click:
+      # Short press: stop the flash and the beep
+      - min_length: 50ms
+        max_length: 800ms
+        then:
+          - globals.set:
+              id: flash_until
+              value: '0'
+          - globals.set:
+              id: dunk_until
+              value: '0'
+          - if:
+              condition:
+                rtttl.is_playing:
+              then:
+                - rtttl.stop:
+      # Hold for about 1 second: buzzer on or off
+      - min_length: 1s
+        max_length: 5s
+        then:
+          - switch.toggle: sound_on
+
+text_sensor:
+  - platform: template
+    id: state_text
+    name: State
+    icon: mdi:list-status
+    update_interval: never
+
+# ---------- Logic ----------
+script:
+  - id: evaluate
+    mode: restart
+    then:
+      - lambda: |-
+          const float t = id(surface_c);
+          if (std::isnan(t)) return;
+          const float target = id(target_temp).state;
+          const float tol = id(tolerance).state;
+          const float h = ${hysteresis};
+          const int prev = id(zone);
+
+          // Dunk alarm: armed once the banger reaches the ready window, fires once
+          // when it cools below the dunk temperature, then disarms.
+          if (t >= target - tol) id(session_hot) = true;
+          if (id(session_hot) && t < id(dunk_temp).state) {
+            id(session_hot) = false;
+            if (id(dunk_on).state) id(dunk_alert).execute();
+          }
+
+          int z;
+          if (t < ${idle_below}) z = 0;
+          else if (t < target - tol) z = 1;
+          else if (t <= target + tol) z = 2;
+          else z = 3;
+
+          // Hysteresis: hold the current zone until the reading is clearly outside it
+          if (prev == 2 && t >= target - tol - h && t <= target + tol + h) z = 2;
+          if (prev == 0 && z == 1 && t < ${idle_below} + h) z = 0;
+
+          if (z == prev) return;
+          id(zone) = z;
+
+          static const char *const names[] = {"Idle", "Below target", "Ready", "Too hot"};
+          id(state_text).publish_state(names[z]);
+          if (z != 2) id(flash_until) = 0;
+
+          if (z == 2 && prev >= 0) {
+            const size_t mode = id(alert_direction).active_index().value_or(0);
+            const bool cooling = (prev == 3);
+            const bool heating = (prev == 1 || prev == 0);
+            if ((mode == 0 && cooling) || (mode == 1 && heating) || mode == 2) {
+              id(ready_alert).execute();
+            }
+          }
+
+  - id: update_led
+    mode: restart
+    then:
+      - if:
+          condition:
+            switch.is_on: led_on
+          then:
+            - light.turn_on:
+                id: matrix
+                brightness: !lambda 'return id(led_brightness).state / 100.0f;'
+                effect: Dab status
+          else:
+            - light.turn_off: matrix
+
+  - id: ready_alert
+    mode: restart
+    then:
+      - globals.set:
+          id: flash_until
+          value: !lambda 'return millis() + ${flash_seconds} * 1000;'
+      # For a speaker or phone alert, trigger an automation on this event
+      - homeassistant.event:
+          event: esphome.dab_ready
+          data:
+            temperature: !lambda 'return to_string((int) id(surface_c));'
+      - if:
+          condition:
+            switch.is_on: sound_on
+          then:
+            - if:
+                condition:
+                  rtttl.is_playing:
+                then:
+                  - rtttl.stop:
+            - rtttl.play: "ready:d=16,o=6,b=160:c,e,g,8c7,p,c,e,g,8c7"
+
+  - id: dunk_alert
+    mode: restart
+    then:
+      - globals.set:
+          id: dunk_until
+          value: !lambda 'return millis() + ${flash_seconds} * 1000;'
+      - homeassistant.event:
+          event: esphome.dab_dunk
+          data:
+            temperature: !lambda 'return to_string((int) id(surface_c));'
+      - if:
+          condition:
+            switch.is_on: sound_on
+          then:
+            - if:
+                condition:
+                  rtttl.is_playing:
+                then:
+                  - rtttl.stop:
+            - rtttl.play: "dunk:d=8,o=5,b=140:g,p,g,p,g"

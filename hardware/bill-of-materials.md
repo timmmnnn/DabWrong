@@ -1,0 +1,19 @@
+# Bill of materials
+
+| Part | Notes | Cost |
+| --- | --- | --- |
+| M5Stack Atom Matrix | controller and display | owned |
+| GY-906-DCI board (MLX90614, 5°) | AliExpress; long black lens tube; 4-pin header to solder | US$23.95 |
+| Grove to female jumper cable, about 20 cm | sensor to the Matrix | owned |
+| Passive buzzer, 3.3 V | optional, for sound on the device | optional |
+| Aluminium tube, about 10 mm inside, 20 to 30 mm long | heat sink and hood for the sensor | optional |
+| Gooseneck clamp or helping-hands arm | holds the sensor under the banger | optional |
+| Silicone cap for the sensor tube | keeps dust and drips off between sessions | optional |
+| USB-C cable and charger or power bank | power | owned |
+| 3D-printed housing (PETG or ASA) | see [housing](housing/) | later |
+
+**Total today:** about US$24 plus shipping. The optional parts are cheap hardware-store items, not priced yet.
+
+**Backup sensor:** a DFRobot SEN0263 is a drop-in replacement if the GY-906 board turns out to be a wide-angle part.
+
+**Avoid:** M5Stack's own NCIR units. Their field of view is too wide for a banger floor at this distance and they read low.

@@ -1,0 +1,230 @@
+# DabWrong dashboard for Home Assistant (draft, 14 Dec 2026)
+# Built-in cards only, so nothing needs installing.
+#
+# To use it: Settings > Dashboards > Add dashboard > New dashboard from scratch,
+# name it DabWrong, open it, then the pencil > three dots > Raw configuration editor,
+# and paste this whole file in.
+#
+# Entity ids assume the device keeps the firmware's friendly name "DabWrong".
+# If Home Assistant gives them a different prefix, search and replace "dabwrong_".
+
+title: DabWrong
+views:
+  - title: DabWrong
+    path: dabwrong
+    icon: mdi:thermometer-high
+    type: sections
+    max_columns: 3
+    badges:
+      - type: entity
+        entity: sensor.dabwrong_state
+        show_name: false
+        show_icon: true
+      - type: entity
+        entity: binary_sensor.dabwrong_sensor_head_too_hot
+        name: Sensor head
+        color: purple
+        visibility:
+          - condition: state
+            entity: binary_sensor.dabwrong_sensor_head_too_hot
+            state: "on"
+    sections:
+
+      # ---------- Live ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Banger
+            icon: mdi:fire
+          - type: gauge
+            entity: sensor.dabwrong_surface_temperature
+            name: Surface
+            min: 0
+            max: 400
+            grid_options:
+              columns: 12
+              rows: 4
+          # Big green banner only while it's in the ready window
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: binary_sensor.dabwrong_at_target
+                state: "on"
+            card:
+              type: tile
+              entity: binary_sensor.dabwrong_at_target
+              name: Ready, dab now
+              icon: mdi:check-circle
+              color: green
+              hide_state: true
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: sensor.dabwrong_state
+            name: State
+            icon: mdi:list-status
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.dabwrong_target_temperature
+            name: Target
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.dabwrong_target_temperature
+            name: Set target
+            hide_state: true
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.dabwrong_dunk_alarm
+            name: Dunk alarm
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+
+      # ---------- History ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Last hour
+            icon: mdi:chart-line
+          - type: history-graph
+            hours_to_show: 1
+            entities:
+              - entity: sensor.dabwrong_surface_temperature
+                name: Surface
+              - entity: number.dabwrong_target_temperature
+                name: Target
+            grid_options:
+              columns: 12
+              rows: 5
+
+      # ---------- Settings ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Settings
+            icon: mdi:tune
+          - type: tile
+            entity: number.dabwrong_ready_window_plus_or_minus
+            name: Ready window (±)
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: select.dabwrong_alert_when
+            name: Alert when
+            features:
+              - type: select-options
+                style: buttons
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.dabwrong_dunk_alarm_temperature
+            name: Dunk alarm temperature
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.dabwrong_led_brightness
+            name: LED brightness
+            features:
+              - type: numeric-input
+                style: slider
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.dabwrong_led_alerts
+            name: LED alerts
+            features:
+              - type: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.dabwrong_buzzer
+            name: Buzzer
+            features:
+              - type: toggle
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: button.dabwrong_test_alert
+            name: Test alert
+            icon: mdi:bell-ring
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.dabwrong_test_alert
+            grid_options:
+              columns: 12
+
+      # ---------- Calibration ----------
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Calibration
+            icon: mdi:ruler
+          - type: markdown
+            content: |
+              **Once per banger and position.** Use an IR gun set to 0.95, or a thermocouple on the banger floor.
+
+              1. Heat, then let it cool. Note both readings at about 300, 250 and 200 °C.
+              2. **Same gap every time:** set *Temperature offset* to reference minus DabWrong.
+              3. **Gap grows when hotter:** change *Emissivity* in 0.02 steps first (lower reads higher), then fix what's left with the offset.
+
+              Now: **{{ states('sensor.dabwrong_surface_temperature') }} °C** corrected, **{{ states('sensor.dabwrong_raw_sensor_reading') }} °C** raw.
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.dabwrong_emissivity
+            name: Emissivity
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: number.dabwrong_temperature_offset
+            name: Temperature offset
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.dabwrong_raw_sensor_reading
+            name: Raw reading
+            grid_options:
+              columns: 4
+          - type: tile
+            entity: sensor.dabwrong_sensor_head_temperature
+            name: Sensor head
+            grid_options:
+              columns: 4
+          - type: tile
+            entity: binary_sensor.dabwrong_sensor_head_too_hot
+            name: Head too hot
+            grid_options:
+              columns: 4
+          - type: history-graph
+            title: Raw vs corrected
+            hours_to_show: 1
+            entities:
+              - entity: sensor.dabwrong_raw_sensor_reading
+                name: Raw
+              - entity: sensor.dabwrong_surface_temperature
+                name: Corrected
+            grid_options:
+              columns: 12
+              rows: 4

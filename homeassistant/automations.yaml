@@ -1,0 +1,16 @@
+# DabWrong: phone alerts for the ready and dunk events.
+# Replace notify.mobile_app_your_phone with your own notify action, or use a speaker announcement.
+alias: DabWrong alerts
+triggers:
+  - trigger: event
+    event_type: esphome.dab_ready
+    id: ready
+  - trigger: event
+    event_type: esphome.dab_dunk
+    id: dunk
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      message: >-
+        {{ 'Banger ready' if trigger.id == 'ready' else 'Time to clean the banger' }}
+        at {{ trigger.event.data.temperature }} °C

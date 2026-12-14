@@ -1,0 +1,13 @@
+# Troubleshooting
+
+| Problem | Likely cause | Fix |
+| --- | --- | --- |
+| Sensor not found in the log | SDA and SCL swapped, or a loose header | swap `sda` and `scl` in the YAML; check the solder |
+| Reads near room temperature with a hot banger | sensor aimed past the banger, or it's a wide-angle part | re-centre it; check the lens is the long black DCI tube |
+| Reads much lower than an IR gun | spot wider than the banger floor, or a dirty lens | move closer (5 to 7 cm), clean the lens, then calibrate |
+| Reading jumps around | vapour or a drip on the lens, or the sensor moving | add the hood and tilt; fix the mount |
+| Top corners blink purple | sensor body too hot | move it lower or add a heat shield |
+| No phone alert | actions not allowed, or wrong notify action | allow the device to perform Home Assistant actions; check the automation |
+| Grid stays dark | LED alerts off, or brightness too low | check LED alerts and LED brightness |
+| No sound | no buzzer fitted, or Buzzer switched off | fit a buzzer on G22, or hold the button 1 second |
+| Settings reset after reboot | flash write not done yet | wait a minute after changing a setting before unplugging |
