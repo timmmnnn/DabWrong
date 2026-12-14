@@ -1,0 +1,12 @@
+# DabWrong for the browser installer (https://timmmnnn.github.io/DabWrong/), AtomS3.
+#
+# The same firmware as dabwrong-atoms3.yaml, built with no Wi-Fi or API secrets in
+# the same way as dabwrong-web.yaml. The install page picks this build by itself
+# when the board you plug in is an AtomS3.
+#
+# To build your own copy with your secrets, use dabwrong-atoms3.yaml instead.
+# The release workflow builds this file; you don't need to edit it.
+
+packages:
+  dabwrong: !include dabwrong-atoms3.yaml
+  prebuilt: !include prebuilt.yaml

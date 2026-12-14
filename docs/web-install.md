@@ -19,11 +19,19 @@ If the page never asks for Wi-Fi, or you move the device to another network, it 
 
 ## Update
 
-Plug it in, open the page and press Install again. Say no to erasing and it keeps your Wi-Fi and settings.
+A device installed from this page checks for a new GitHub release every 6 hours. When there is one, Home Assistant shows it under **Settings > Updates** and on the device's page as **Firmware**. Press **Install** there: the device downloads the new firmware over Wi-Fi, checks it against the MD5 in the release's manifest, restarts and keeps your Wi-Fi and settings. Nothing installs unless you press Install, and you can skip a version or turn the Firmware entity off if you'd rather not be asked.
+
+This needs firmware from a release after 0.2.0, since 0.2.0 doesn't have the update check yet. To get there, or if a device is offline or unhappy, plug it in, open the page and press Install again. Say no to erasing and it keeps your Wi-Fi and settings.
+
+The check reads `https://timmmnnn.github.io/DabWrong/manifest.json`. That file is public and the device sends nothing to it beyond an ordinary web request.
+
+### AtomS3
+
+From the first release that includes it, the page also installs the AtomS3 build ([firmware/dabwrong-atoms3-web.yaml](../firmware/dabwrong-atoms3-web.yaml)). ESP Web Tools picks the right file for the board you plug in, and updates work the same way.
 
 ## How the shared build differs
 
-The page installs [firmware/dabwrong-web.yaml](../firmware/dabwrong-web.yaml). It loads [firmware/dabwrong.yaml](../firmware/dabwrong.yaml) and changes only these:
+The page installs [firmware/dabwrong-web.yaml](../firmware/dabwrong-web.yaml), or [firmware/dabwrong-atoms3-web.yaml](../firmware/dabwrong-atoms3-web.yaml) on an AtomS3. Each loads your-own-build config ([firmware/dabwrong.yaml](../firmware/dabwrong.yaml) or [firmware/dabwrong-atoms3.yaml](../firmware/dabwrong-atoms3.yaml)) and [firmware/prebuilt.yaml](../firmware/prebuilt.yaml), which changes only these:
 
 | | dabwrong.yaml (your own build) | dabwrong-web.yaml (browser install) |
 | --- | --- | --- |
@@ -31,14 +39,17 @@ The page installs [firmware/dabwrong-web.yaml](../firmware/dabwrong-web.yaml). I
 | API encryption | your key | none, so Home Assistant adds it without a key |
 | Device name | `dabwrong` | `dabwrong-` and the last part of its MAC address |
 | Entity ids | `sensor.dabwrong_...` | the same, since they come from the friendly name |
+| Updates | from ESPHome, when you install your own build | offered in Home Assistant from each GitHub release |
 
-To add an API key later, build your own copy from `dabwrong.yaml` and install it over Wi-Fi from ESPHome.
+To add an API key later, build your own copy from `dabwrong.yaml` and install it over Wi-Fi from ESPHome. Your own build doesn't load `prebuilt.yaml`, so it has no Firmware update entity and never checks GitHub: ESPHome updates it as it does any other device.
 
 ## Making a release (for maintainers)
 
 1. **One-time:** Settings > Pages > Build and deployment > Source: **GitHub Actions**.
 2. Create a GitHub release with a tag like `v0.2.0`.
-3. The **Release firmware** workflow compiles `dabwrong-web.yaml` with that version, stops if any secret from `dabwrong.yaml` survived into the config, and attaches `dabwrong-<version>.factory.bin` and `.ota.bin` to the release.
-4. The **Install page** workflow then copies the factory file, the page in `web/` and a `manifest.json` to GitHub Pages. It runs on `main`, since GitHub Pages only deploys from the default branch by default. Edits to `web/` on `main` republish the page with the latest release.
+3. The **Release firmware** workflow compiles `dabwrong-web.yaml` and `dabwrong-atoms3-web.yaml` with that version, stops if any secret from `dabwrong.yaml` survived into either config, and attaches `dabwrong-<version>.factory.bin`, `dabwrong-<version>.ota.bin` and the same two `dabwrong-atoms3-` files to the release.
+4. The **Install page** workflow then copies the factory and OTA files, the page in `web/` and a `manifest.json` to GitHub Pages. [tools/release/make_manifest.py](../tools/release/make_manifest.py) writes the manifest: one build per board, with the factory file the page flashes and an `ota` block (path and MD5) that devices on the shared firmware read to offer the update. It runs on `main`, since GitHub Pages only deploys from the default branch by default. Edits to `web/` or `tools/release/` on `main` republish the page with the latest release.
+
+Devices see a new version as soon as the Install page workflow has published it, on their next check. The version they compare is the release tag without the `v`, so tag releases in order and don't reuse a tag.
 
 To rebuild a release's firmware, run **Release firmware** by hand with its tag.
