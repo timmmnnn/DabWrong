@@ -1,0 +1,59 @@
+name: Share your build
+description: Show off your DabWrong and tell us how it went. Every report helps make the defaults better.
+title: "Build: "
+labels: ["build report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for building one! Drag photos straight into the boxes below. Anything you can share helps, even if the build isn't finished.
+  - type: textarea
+    id: photos
+    attributes:
+      label: Photos
+      description: The device on its own, and under the rig if you can. A photo of the LED grid or screen in use is great too.
+    validations:
+      required: true
+  - type: dropdown
+    id: board
+    attributes:
+      label: Board
+      options:
+        - M5Stack Atom Matrix
+        - M5Stack AtomS3
+        - Something else (say which below)
+    validations:
+      required: true
+  - type: input
+    id: sensor
+    attributes:
+      label: Sensor board and where you bought it
+      placeholder: "GY-906-DCI 5°, AliExpress, about US$24"
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      placeholder: "0.3.0 from the browser installer"
+  - type: textarea
+    id: housing
+    attributes:
+      label: Housing
+      description: Printed shell or your own enclosure? Material, printer, and any OpenSCAD values you changed (for example the sensor tube height you measured).
+      placeholder: "PETG on a Prusa MK4, 4 walls. Set can_h to 22. Atom needed the ribs shaved a little."
+  - type: textarea
+    id: calibration
+    attributes:
+      label: Placement and calibration
+      description: Distance under the banger, and the offset and emissivity you ended up with. Say what you calibrated against.
+      placeholder: "6 cm below the floor, offset +4 °C, emissivity 0.95, checked against an IR gun"
+  - type: textarea
+    id: notes
+    attributes:
+      label: How did it go?
+      description: What worked, what was fiddly, and what you'd change.
+  - type: checkboxes
+    id: sharing
+    attributes:
+      label: Sharing
+      options:
+        - label: I'm happy for my photos to be used in the DabWrong README or docs, with credit.

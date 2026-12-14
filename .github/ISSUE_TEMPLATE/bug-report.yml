@@ -1,0 +1,83 @@
+name: Bug report
+description: Something in the firmware, Home Assistant setup, housing or docs doesn't work as it should.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. [Troubleshooting](https://github.com/timmmnnn/DabWrong/blob/main/docs/troubleshooting.md) covers the common problems, so it's worth a quick look first.
+
+        Please don't paste your `secrets.yaml`, Wi-Fi password or API key. ESPHome logs don't contain them, but check before you post.
+  - type: dropdown
+    id: board
+    attributes:
+      label: Board
+      options:
+        - M5Stack Atom Matrix
+        - M5Stack AtomS3
+        - Something else (say which below)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install the firmware?
+      options:
+        - Browser installer
+        - My own ESPHome build from this repo
+        - Not installed yet (housing or docs problem)
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: In Home Assistant, open the DabWrong device page and look under Firmware. For your own build, give the release or commit you built from.
+      placeholder: "0.3.0, or commit 272aff5"
+    validations:
+      required: true
+  - type: input
+    id: esphome
+    attributes:
+      label: ESPHome version
+      description: Only if you built it yourself.
+      placeholder: "2026.11.3"
+  - type: input
+    id: homeassistant
+    attributes:
+      label: Home Assistant version
+      description: Settings > About.
+      placeholder: "2026.12.1"
+  - type: input
+    id: sensor
+    attributes:
+      label: Sensor board
+      description: Which board, and does it have the long black lens tube (5°)?
+      placeholder: "GY-906-DCI, 5° with the long tube"
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw instead. Include the temperature readings if they matter, and whether Demo mode was on.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone make it happen again?
+      placeholder: |
+        1. Set the target to 250 °C
+        2. Heat the banger to about 400 °C
+        3. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The ESPHome log from around the problem (ESPHome builder > Logs, or `esphome logs firmware/dabwrong.yaml`), or the Home Assistant log for setup problems.
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Photos of the setup or the LED grid, and anything you changed from the defaults.

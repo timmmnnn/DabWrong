@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Contributing guide (CONTRIBUTING.md) covering local firmware and housing checks, pull request expectations, safety and naming, plus issue forms for bug reports, build reports and feature requests, and a pull request template.
 - Alerts blueprint for Home Assistant (homeassistant/blueprints/automation/dabwrong/dabwrong_alerts.yaml), added with one import button in docs/home-assistant.md: pick your DabWrong, then phones, other notify actions, speakers and any extra actions, set the messages, and choose whether demo mode alerts. Only the chosen DabWrong's events count. The plain YAML automation stays as an option.
 
 ## 0.3.0 (2026-12-14)

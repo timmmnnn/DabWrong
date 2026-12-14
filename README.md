@@ -206,7 +206,7 @@ The [build guide](docs/build-guide.md) walks through each step, from the parts l
 | ○ | 0.6 | Optional battery for a cordless unit |
 | ○ | 1.0 | A repeatable build with tested defaults |
 
-The full plan and open questions are in [ROADMAP.md](ROADMAP.md). Ideas and build reports are welcome as [issues](https://github.com/timmmnnn/DabWrong/issues).
+The full plan and open questions are in [ROADMAP.md](ROADMAP.md). Ideas and build reports are welcome as [issues](https://github.com/timmmnnn/DabWrong/issues/new/choose), and [CONTRIBUTING.md](CONTRIBUTING.md) explains how to check a change and open a pull request.
 
 ## Safety
 

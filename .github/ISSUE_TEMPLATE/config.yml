@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting guide
+    url: https://github.com/timmmnnn/DabWrong/blob/main/docs/troubleshooting.md
+    about: Common problems with readings, the LED grid, Wi-Fi and Home Assistant, and how to fix them.
+  - name: Browser installer help
+    url: https://github.com/timmmnnn/DabWrong/blob/main/docs/web-install.md
+    about: Flashing from Chrome or Edge, Wi-Fi setup and firmware updates.
+  - name: Build guide
+    url: https://github.com/timmmnnn/DabWrong/blob/main/docs/build-guide.md
+    about: Parts, wiring, flashing and the first reading, step by step.
