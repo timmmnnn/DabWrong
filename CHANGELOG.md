@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Demo mode: a switch in Home Assistant that plays a simulated heat-up, hold and cool-down through the same logic as the sensor, so the grid, alerts, dunk alarm and dashboard can be tried before the sensor is fitted. Off by default and after every restart, works with no sensor, and marked as demo on the grid, the AtomS3 screen, the dashboard and the ready and dunk events (`demo` in the event data).
 - Guided calibration in Home Assistant: a package (homeassistant/packages/dabwrong_calibration.yaml) that captures up to three points against an IR gun or thermocouple, works out the offset and, when the points call for it, a new emissivity, and applies them only when you press Apply. The dashboard's Calibration section now walks you through it.
 - Browser installer: flash DabWrong onto an Atom Matrix from Chrome or Edge with no ESPHome setup. A shared build (firmware/dabwrong-web.yaml, no secrets, Wi-Fi over USB or a DabWrong hotspot) is built for each GitHub release and published to an install page on GitHub Pages. The build check now compiles both configs.
 - README rebuilt as a product page: hero renders for light and dark mode, the device under a rig, every LED state, colourways, an exploded view, phone alert and dashboard mockups, a how it works diagram, specs and a social preview image. Renders are made from the real housing source by the scripts in tools/mockups/.

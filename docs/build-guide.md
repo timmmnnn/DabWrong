@@ -130,6 +130,8 @@ The browser installer is for the Atom Matrix only, so the AtomS3 is flashed from
 
 If the sensor isn't found, the most likely cause is SDA and SCL the wrong way round. Swap the yellow and white wires at the pads, or swap `sda` and `scl` in the YAML if you built it yourself. Then check the joints. [Troubleshooting](troubleshooting.md) has more.
 
+No sensor yet? Flash anyway and turn on [demo mode](usage.md#demo-mode) from Home Assistant to try the grid, alerts and dashboard. The log will say the MLX90614 wasn't found; that's expected until it's wired.
+
 ## 5. Add it to Home Assistant
 
 1. Home Assistant discovers **DabWrong** (Settings > Devices & services). Add it, and enter your API key if you built it yourself. The browser install needs no key.

@@ -13,4 +13,4 @@ actions:
     data:
       message: >-
         {{ 'Banger ready' if trigger.id == 'ready' else 'Time to clean the banger' }}
-        at {{ trigger.event.data.temperature }} °C
+        at {{ trigger.event.data.temperature }} °C{{ ' (demo)' if trigger.event.data.demo == 'true' else '' }}

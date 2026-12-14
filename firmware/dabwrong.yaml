@@ -11,6 +11,8 @@ substitutions:
   hot_span: "150"       # °C above the window that fills the whole grid red
   flash_seconds: "20"   # how long the grid flashes green when ready
   buzzer_pin: GPIO22    # optional passive buzzer, between this pin and GND
+  demo_room: "22"       # °C: where the demo mode's simulated banger starts and ends
+  demo_overshoot: "90"  # °C above the ready window that the demo's heat-up reaches
 
 esphome:
   name: ${name}
@@ -87,60 +89,65 @@ light:
           update_interval: 50ms
           lambda: |-
             // Pixel 0 is the top-left LED, row by row.
-            it.all() = Color::BLACK;
-            const int z = id(zone);
-            const float t = id(surface_c);
-            const uint32_t now = millis();
-            const float head = id(head_temp).state;
-            const bool head_hot = !std::isnan(head) && head > ${head_max};
+            auto draw = [&]() {
+              it.all() = Color::BLACK;
+              const int z = id(zone);
+              const float t = id(surface_c);
+              const uint32_t now = millis();
+              const float head = id(head_temp).state;
+              const bool head_hot = !std::isnan(head) && head > ${head_max};
 
-            // Dunk alarm: whole grid flashes cyan
-            if ((int32_t) (id(dunk_until) - now) > 0) {
-              if (((now / 250) % 2) == 0) it.all() = Color(0, 200, 255);
-              return;
-            }
+              // Dunk alarm: whole grid flashes cyan
+              if ((int32_t) (id(dunk_until) - now) > 0) {
+                if (((now / 250) % 2) == 0) it.all() = Color(0, 200, 255);
+                return;
+              }
 
-            if (z <= 0 || std::isnan(t)) {
-              it[12] = Color(60, 60, 60);   // dim centre dot: powered and idle
+              if (z <= 0 || std::isnan(t)) {
+                it[12] = Color(60, 60, 60);   // dim centre dot: powered and idle
+                if (head_hot && ((now / 500) % 2) == 0) { it[0] = Color(180, 0, 255); it[4] = Color(180, 0, 255); }
+                return;
+              }
+
+              const float target = id(target_temp).state;
+              const float tol = id(tolerance).state;
+
+              if (z == 2) {
+                // Ready: whole grid green, flashing for a while after the alert
+                const bool flashing = (int32_t) (id(flash_until) - now) > 0;
+                if (flashing && ((now / 250) % 2) == 1) return;
+                it.all() = Color(0, 255, 0);
+                return;
+              }
+
+              float f;
+              Color c;
+              if (z == 1) {
+                // Below target: blue bar that fills as it heats toward the window
+                const float lo = ${idle_below};
+                const float hi = target - tol;
+                f = (t - lo) / std::max(hi - lo, 1.0f);
+                c = Color(0, 90, 255);
+              } else {
+                // Too hot: red bar that empties as it cools; amber when nearly there
+                const float over = t - (target + tol);
+                f = over / ${hot_span};
+                c = over <= ${nearly_band} ? Color(255, 120, 0) : Color(255, 0, 0);
+              }
+              int lit = (int) ceilf(f * 25.0f);
+              if (lit < 1) lit = 1;
+              if (lit > 25) lit = 25;
+              for (int i = 0; i < lit; i++) {
+                const int row = 4 - i / 5;   // fill from the bottom row up
+                const int col = i % 5;
+                it[row * 5 + col] = c;
+              }
+              // Sensor head too hot: the two top corners blink purple over everything else
               if (head_hot && ((now / 500) % 2) == 0) { it[0] = Color(180, 0, 255); it[4] = Color(180, 0, 255); }
-              return;
-            }
-
-            const float target = id(target_temp).state;
-            const float tol = id(tolerance).state;
-
-            if (z == 2) {
-              // Ready: whole grid green, flashing for a while after the alert
-              const bool flashing = (int32_t) (id(flash_until) - now) > 0;
-              if (flashing && ((now / 250) % 2) == 1) return;
-              it.all() = Color(0, 255, 0);
-              return;
-            }
-
-            float f;
-            Color c;
-            if (z == 1) {
-              // Below target: blue bar that fills as it heats toward the window
-              const float lo = ${idle_below};
-              const float hi = target - tol;
-              f = (t - lo) / std::max(hi - lo, 1.0f);
-              c = Color(0, 90, 255);
-            } else {
-              // Too hot: red bar that empties as it cools; amber when nearly there
-              const float over = t - (target + tol);
-              f = over / ${hot_span};
-              c = over <= ${nearly_band} ? Color(255, 120, 0) : Color(255, 0, 0);
-            }
-            int lit = (int) ceilf(f * 25.0f);
-            if (lit < 1) lit = 1;
-            if (lit > 25) lit = 25;
-            for (int i = 0; i < lit; i++) {
-              const int row = 4 - i / 5;   // fill from the bottom row up
-              const int col = i % 5;
-              it[row * 5 + col] = c;
-            }
-            // Sensor head too hot: the two top corners blink purple over everything else
-            if (head_hot && ((now / 500) % 2) == 0) { it[0] = Color(180, 0, 255); it[4] = Color(180, 0, 255); }
+            };
+            draw();
+            // Demo mode: the top centre LED blinks white every 2 seconds, so fake readings never pass for real ones
+            if (id(demo_mode).state && (millis() % 2000) < 200) it[2] = Color(255, 255, 255);
 
 # ---------- State ----------
 globals:
@@ -159,6 +166,15 @@ globals:
   - id: session_hot        # set once the banger reaches the ready window; arms the dunk alarm
     type: bool
     initial_value: 'false'
+  - id: demo_t             # demo mode: the simulated surface temperature
+    type: float
+    initial_value: '${demo_room}'
+  - id: demo_phase         # demo mode: 0 heat-up, 1 peak, 2 cool to target, 3 hold, 4 cool down, 5 rest
+    type: int
+    initial_value: '0'
+  - id: demo_phase_ms      # demo mode: millis() when the current phase started
+    type: uint32_t
+    initial_value: '0'
 
 # ---------- Settings exposed to Home Assistant ----------
 number:
@@ -287,6 +303,42 @@ switch:
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
 
+  # Demo mode: simulated heat-up, hold and cool-down in place of the sensor, to try the
+  # LEDs, alerts and dashboard before the sensor is fitted. See docs/usage.md.
+  - platform: template
+    id: demo_mode
+    name: Demo mode
+    icon: mdi:test-tube
+    optimistic: true
+    restore_mode: ALWAYS_OFF   # always off after a restart, so a real session never runs on fake numbers
+    entity_category: config
+    on_turn_on:
+      - lambda: |-
+          ESP_LOGW("demo", "Demo mode on: temperatures are simulated, not measured");
+          id(demo_t) = ${demo_room};
+          id(demo_phase) = 0;
+          id(demo_phase_ms) = millis();
+          id(session_hot) = false;
+          id(flash_until) = 0;
+          id(dunk_until) = 0;
+          id(zone) = 0;
+          id(state_text).publish_state("Idle");
+    on_turn_off:
+      - lambda: |-
+          ESP_LOGI("demo", "Demo mode off: back to the sensor");
+          id(surface_c) = NAN;
+          id(surface_temp).publish_state(NAN);
+          id(session_hot) = false;
+          id(flash_until) = 0;
+          id(dunk_until) = 0;
+          id(zone) = -1;
+          id(state_text).publish_state("Idle");
+      - if:
+          condition:
+            rtttl.is_playing:
+          then:
+            - rtttl.stop:
+
 button:
   - platform: template
     name: Test alert
@@ -310,23 +362,28 @@ sensor:
       internal: true
       on_value:
         then:
-          - lambda: |-
-              // Sensor runs at emissivity 1.0; correct in software so the
-              // Emissivity number can be changed live without EEPROM writes.
-              float t = x;
-              const float e = id(emissivity).state;
-              const float amb = id(head_temp).state;
-              if (!std::isnan(e) && e > 0.1f && e < 0.999f && !std::isnan(amb)) {
-                const float tm = x + 273.15f;
-                const float ta = amb + 273.15f;
-                const float t4 = (powf(tm, 4) - (1.0f - e) * powf(ta, 4)) / e;
-                if (t4 > 0) t = powf(t4, 0.25f) - 273.15f;
-              }
-              id(raw_reading).publish_state(x);
-              t += id(temp_offset).state;   // final trim from calibration
-              id(surface_c) = t;
-              id(surface_temp).publish_state(t);
-          - script.execute: evaluate
+          # In demo mode the simulated curve below drives everything; real readings wait
+          - if:
+              condition:
+                switch.is_off: demo_mode
+              then:
+                - lambda: |-
+                    // Sensor runs at emissivity 1.0; correct in software so the
+                    // Emissivity number can be changed live without EEPROM writes.
+                    float t = x;
+                    const float e = id(emissivity).state;
+                    const float amb = id(head_temp).state;
+                    if (!std::isnan(e) && e > 0.1f && e < 0.999f && !std::isnan(amb)) {
+                      const float tm = x + 273.15f;
+                      const float ta = amb + 273.15f;
+                      const float t4 = (powf(tm, 4) - (1.0f - e) * powf(ta, 4)) / e;
+                      if (t4 > 0) t = powf(t4, 0.25f) - 273.15f;
+                    }
+                    id(raw_reading).publish_state(x);
+                    t += id(temp_offset).state;   // final trim from calibration
+                    id(surface_c) = t;
+                    id(surface_temp).publish_state(t);
+                - script.execute: evaluate
 
   - platform: template
     id: surface_temp
@@ -472,6 +529,7 @@ script:
           event: esphome.dab_ready
           data:
             temperature: !lambda 'return to_string((int) id(surface_c));'
+            demo: !lambda 'return id(demo_mode).state ? "true" : "false";'
       - if:
           condition:
             switch.is_on: sound_on
@@ -493,6 +551,7 @@ script:
           event: esphome.dab_dunk
           data:
             temperature: !lambda 'return to_string((int) id(surface_c));'
+            demo: !lambda 'return id(demo_mode).state ? "true" : "false";'
       - if:
           condition:
             switch.is_on: sound_on
@@ -503,3 +562,64 @@ script:
                 then:
                   - rtttl.stop:
             - rtttl.play: "dunk:d=8,o=5,b=140:g,p,g,p,g"
+
+# ---------- Demo mode ----------
+# Feeds a simulated banger into the same path as the sensor, 4 times a second, so the
+# state, LED grid, alerts, dunk alarm and Home Assistant all behave as in real use.
+# The curve follows your target and ready window. One cycle takes about 3 minutes,
+# then repeats until you turn Demo mode off:
+#   heat-up to the ready window plus ${demo_overshoot} °C (about 20 s), a few seconds at the peak,
+#   cool to the target (about 15 s), hold in the ready window (20 s),
+#   cool to room temperature (about 1.5 minutes, past the dunk temperature), rest (10 s).
+# It needs no sensor; with one fitted, its readings are ignored while demo is on.
+interval:
+  - interval: 250ms
+    then:
+      - if:
+          condition:
+            switch.is_on: demo_mode
+          then:
+            - lambda: |-
+                const float dt = 0.25f;
+                const float room = ${demo_room};
+                const float target = id(target_temp).state;
+                const float tol = id(tolerance).state;
+                const float peak = target + tol + ${demo_overshoot};
+                const uint32_t now = millis();
+                const float in_phase = (now - id(demo_phase_ms)) / 1000.0f;
+                float t = id(demo_t);
+                int p = id(demo_phase);
+                auto next = [&](int phase) {
+                  p = phase;
+                  id(demo_phase_ms) = now;
+                };
+                switch (p) {
+                  case 0:  // torch on: a fast rise toward a little past the peak
+                    t += (peak + 40.0f - t) * (1.0f - expf(-dt / 10.0f));
+                    if (t >= peak) { t = peak; next(1); }
+                    break;
+                  case 1:  // torch off: a moment at the peak
+                    if (in_phase >= 4.0f) next(2);
+                    break;
+                  case 2:  // cooling toward the target
+                    t = room + (t - room) * expf(-dt / 35.0f);
+                    if (t <= target) { t = target; next(3); }
+                    break;
+                  case 3:  // holding in the ready window, with a little wobble
+                    t = target + std::min(1.5f, tol * 0.5f) * sinf(in_phase * 0.8f);
+                    if (in_phase >= 20.0f) next(4);
+                    break;
+                  case 4:  // cooling down to room temperature
+                    t = room + (t - room) * expf(-dt / 35.0f);
+                    if (t <= room + 12.0f) next(5);
+                    break;
+                  default:  // resting, then the next cycle
+                    t = room + (t - room) * expf(-dt / 5.0f);
+                    if (in_phase >= 10.0f) { t = room; next(0); }
+                    break;
+                }
+                id(demo_t) = t;
+                id(demo_phase) = p;
+                id(surface_c) = t;
+                id(surface_temp).publish_state(t);
+            - script.execute: evaluate
