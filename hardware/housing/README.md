@@ -2,6 +2,8 @@
 
 One small box, 52 x 28.4 x 31.6 mm with its lid. The Atom Matrix presses into the top, and the GY-906-DCI sensor is enclosed beside it, looking up through the top at a slight tilt. The model is parametric OpenSCAD (`dabwrong_shell.scad`). There are three printed parts:
 
+Print settings, what to measure first and assembly steps are in the [print guide](../../docs/print-guide.md).
+
 | Part | File | Print orientation |
 |---|---|---|
 | Shell: Atom pocket, sensor bay, tube boss | `stl/dabwrong_shell.stl` | top face down, as exported, no supports |
@@ -36,12 +38,14 @@ The box height follows `can_h`, so set it to your measured tube height and re-ex
 
 Other knobs: `pocket_depth` (how far the Atom sits in), `atom_fit`, `under_clear` (room under the board for wires), `riser_h` (a solid plinth under the lid that lifts the whole box, if the lens ends up more than 7 cm below the banger).
 
-Export one part: `openscad -o dabwrong_shell.stl -D 'part="shell"' dabwrong_shell.scad` (parts: shell, lid, hood, assembly, section, plate).
+Make all three STLs and check them with `tools/housing/export.sh` from the repo root, adding your measurements as overrides, for example `tools/housing/export.sh -D can_h=22.5`. It also checks that the parts are closed, sit flat and don't collide when assembled (`check_fit.scad`). The same check runs on GitHub for every change to the model and fails if the committed STLs are out of date.
+
+Export one part by hand: `openscad -o dabwrong_shell.stl -D 'part="shell"' dabwrong_shell.scad` (parts: shell, lid, hood, assembly, section, plate).
 
 ## Placement, material and heat
 
 - **Placement:** the lens is about 31 mm above the desk. Aim for 5 to 7 cm between the lens and the bottom of the banger, with the lens just off to the side of the banger's lowest point, so drips fall past the hood rather than into it. Find the aim point by watching for the peak reading.
-- **Material:** print in ASA (softens around 100 °C) or PETG (around 80 °C). Avoid PLA, which softens around 60 °C. Use 3 or 4 walls and 20% infill.
+- **Material:** print in ASA (softens around 100 °C) or PETG (around 80 °C). Avoid PLA, which softens around 60 °C. Use 4 walls and 20% infill. The [print guide](../../docs/print-guide.md) has the full settings.
 - **Heat:** the Atom now sits right next to the sensor, under the heat. The Atom is rated 0 to 60 °C and the sensor's own body 85 °C. The inner wall keeps them apart, but watch the firmware's head-too-hot warning in the first sessions. If it trips, move the box further from the banger.
 - **Accuracy:** small field-of-view sensors are sensitive to their own body heating unevenly (Melexis datasheet), so let the box warm up with the rig for a minute before trusting the reading, and calibrate against an IR gun as the main docs describe.
 
