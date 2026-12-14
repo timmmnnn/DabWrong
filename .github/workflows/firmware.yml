@@ -1,5 +1,6 @@
 # Compiles the ESPHome firmware on every push and pull request, so a change
 # that breaks the build shows up before anyone flashes it.
+# It builds every board: dabwrong.yaml (Atom Matrix) and dabwrong-atoms3.yaml (AtomS3 with a screen).
 # It builds both configs: dabwrong.yaml (your own secrets) and dabwrong-web.yaml
 # (the shared build the browser installer uses).
 # It uses dummy secrets made on the fly: no real Wi-Fi or API values are needed or stored.
@@ -28,6 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        config: [dabwrong.yaml, dabwrong-atoms3.yaml]
         config: [dabwrong.yaml, dabwrong-web.yaml]
     steps:
       - uses: actions/checkout@v7
@@ -62,6 +64,7 @@ jobs:
 
       - name: Check the config
         working-directory: firmware
+        run: esphome config ${{ matrix.config }} > /dev/null
         run: esphome config ${{ matrix.config }} > /tmp/config.yaml
 
       - name: Check the shared build carries no secrets
