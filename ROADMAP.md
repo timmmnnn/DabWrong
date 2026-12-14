@@ -5,8 +5,8 @@
 | 0.1 | Firmware, docs and Home Assistant setup for the Atom Matrix | done (untested on hardware) |
 | 0.2 | First build: flash, wire, confirm readings | waiting on the sensor |
 | 0.3 | Placement and calibration against a reference thermometer | next |
-| 0.4 | Clip-on sensor pod and arm mount, 3D printed | first draft modelled (desk base, no arm yet), not printed |
-| 0.5 | Desk base for the Matrix, cable routing | first draft modelled, not printed |
+| 0.4 | Clip-on sensor pod and arm mount, 3D printed | compact shell modelled (sensor enclosed beside the Matrix, no arm yet), not printed |
+| 0.5 | Desk base for the Matrix, cable routing | compact shell modelled, not printed |
 | 0.6 | Optional battery for a cordless unit | idea |
 | 1.0 | Repeatable build: print files, tested defaults, full guide | goal |
 
