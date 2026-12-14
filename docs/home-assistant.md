@@ -35,6 +35,44 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | `esphome.dab_ready` | the banger reaches the ready window in the chosen direction | `temperature` |
 | `esphome.dab_dunk` | the banger cools to the dunk temperature after a session, once | `temperature` |
 
+## Session log
+
+[homeassistant/packages/dabwrong_sessions.yaml](../homeassistant/packages/dabwrong_sessions.yaml) records each session from the entities above, so the device needs no changes. It's made from Home Assistant's own helpers, automations and template sensors, so nothing needs installing from outside, and it never changes a setting on DabWrong.
+
+| Recorded | What it means |
+| --- | --- |
+| Start | when the banger passed 60 °C and State left Idle |
+| Time to ready | from the start to the moment it entered the ready window in your *Alert when* direction, the same moment the grid flashes green. A quick pass through the window the other way, such as while torching, doesn't count. Empty if it never got there. |
+| Peak | the highest surface temperature. The sensor reads up to 380 °C, so a freshly torched banger often shows about that. |
+| Time in window | the total time it spent inside the ready window |
+| Length | from the start until it cooled back below 60 °C |
+| Target | the target temperature when the session ended |
+
+A session ends when State has been Idle for 30 seconds, or when DabWrong has been unavailable for 15 minutes (unplugged mid-session). Sessions shorter than a minute are dropped, so a stray warm reading isn't logged. Home Assistant only sees sessions while DabWrong is connected to it; away from Wi-Fi the grid still works but nothing is logged.
+
+| Entity | What it shows |
+| --- | --- |
+| `sensor.dabwrong_last_session` | when the last session started, with its values and the 20 most recent sessions as attributes |
+| `sensor.dabwrong_last_session_time_to_ready`, `_peak`, `_time_in_window`, `_length` | one number per session, kept in Home Assistant's long-term statistics for good |
+| `sensor.dabwrong_sessions_today`, `sensor.dabwrong_sessions_last_7_days` | counts from the recent sessions list |
+| `input_boolean.dabwrong_session_active` and the `..._session_` helpers | the session in progress; the automations fill these in |
+| `script.dabwrong_session_finish` | ends and logs the session in progress, if one ever doesn't end on its own |
+| `script.dabwrong_session_clear_history` | empties the recent sessions list and the count; the long-term statistics stay |
+
+Each finished session also fires a `dabwrong_session_logged` event with the same values, if you want an automation of your own, such as a note to your phone with the session summary.
+
+The dashboard's Sessions section shows a session while it runs, the last session's numbers, the ten most recent sessions as a table and a 30-day trend of time to ready and time in the window. The trend uses Home Assistant's daily averages, and a day with no session carries the last value forward, so read it as a trend rather than a per-session list.
+
+To install it, once:
+
+1. In `configuration.yaml`, add the line below. If you already have a `homeassistant:` block, add just the `packages:` line to it. If you set this up for another DabWrong package, skip this step.
+   ```yaml
+   homeassistant:
+     packages: !include_dir_named packages
+   ```
+2. Copy the file to `/config/packages/dabwrong_sessions.yaml`, making the `packages` folder if it isn't there.
+3. Developer tools > YAML > Check configuration, then restart Home Assistant.
+
 ## Phone alerts
 
 [homeassistant/automations.yaml](../homeassistant/automations.yaml) sends one notification for each event. Paste it into a new automation in YAML mode and change `notify.mobile_app_your_phone` to your own notify action, or to a TTS or speaker announcement.

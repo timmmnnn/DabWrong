@@ -104,7 +104,7 @@ It's the same firmware underneath, with the same device name and entities, so th
   <img src="docs/images/app.png" alt="Two phones. One shows a lock screen notification from DabWrong: Banger ready at 252 °C. The other shows the DabWrong dashboard in Home Assistant with the surface temperature at 248 °C and a Ready, dab now banner" width="100%">
 </p>
 
-The [ready-made dashboard](homeassistant/dashboard.yaml) uses built-in cards only: a live gauge, the ready banner, target and alert settings, the last hour as a graph, and the calibration tools. The [automation](homeassistant/automations.yaml) turns the ready and dunk events into phone notifications or speaker announcements. See [Home Assistant setup](docs/home-assistant.md).
+The [ready-made dashboard](homeassistant/dashboard.yaml) uses built-in cards only: a live gauge, the ready banner, target and alert settings, the last hour as a graph, and the calibration tools. The [automation](homeassistant/automations.yaml) turns the ready and dunk events into phone notifications or speaker announcements. An optional [session log](docs/home-assistant.md#session-log) records how long each session took to reach the ready window, its peak and how long it stayed there. See [Home Assistant setup](docs/home-assistant.md).
 
 ## How it works
 
@@ -148,7 +148,7 @@ The full list, with a backup sensor and what to avoid, is in the [bill of materi
 About an hour, most of it soldering and the first flash.
 
 1. **Check the sensor.** The 5° board has a long black lens tube. A short metal can is a wide-angle part and won't work at this distance.
-2. **Print** the [shell, lid and hood](hardware/housing/stl/). Measure your sensor's tube height first and set it in the [OpenSCAD model](hardware/housing/dabwrong_shell.scad).
+2. **Print** the [shell, lid and hood](hardware/housing/stl/). Measure your sensor's tube height first and set it in the [OpenSCAD model](hardware/housing/dabwrong_shell.scad). The [print guide](docs/print-guide.md) has the settings.
 3. **Wire it.** Grove red to VIN, black to GND, yellow to SDA and white to SCL. See [wiring](hardware/wiring.md).
 4. **Flash it.** The quickest way is the [browser installer](https://timmmnnn.github.io/DabWrong/): plug the Atom Matrix into a computer, open the page in Chrome or Edge, press Install and pick your Wi-Fi. No ESPHome setup needed.
 
@@ -185,6 +185,7 @@ The [build guide](docs/build-guide.md) walks through each step, from the parts l
 | Guide | What's in it |
 | --- | --- |
 | [Build guide](docs/build-guide.md) | prepare, wire, flash and add to Home Assistant |
+| [Print guide](docs/print-guide.md) | what to measure, material, slicer settings, fit and assembly |
 | [Browser install](docs/web-install.md) | flash from Chrome or Edge, Wi-Fi setup, updates and how releases are made |
 | [Home Assistant setup](docs/home-assistant.md) | settings, readouts, events, alerts and the dashboard |
 | [Placement and calibration](docs/placement-and-calibration.md) | where it goes and how to calibrate it |

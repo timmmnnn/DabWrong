@@ -95,9 +95,10 @@ module shell() {
         sframe() translate([0,0,-(lens_recess + can_h)]) cylinder(d=boss_od, h=can_h + 10);
         translate([wall, wall, 0]) cube([bay_x, W_in, H]);
       }
-      // Atom ledge
+      // Atom ledge. It starts 0.5 mm inside the inner wall so the two fuse
+      // into one solid; flush faces left a non-manifold edge in the STL.
       translate([px0, wall, z_l - ledge_t]) difference() {
-        cube([s_in, W_in, ledge_t]);
+        translate([-0.5, 0, 0]) cube([s_in + 0.5, W_in, ledge_t]);
         translate([ledge_w, ledge_w, -1]) cube([s_in - 2*ledge_w, W_in - 2*ledge_w, ledge_t + 2]);
       }
     }
