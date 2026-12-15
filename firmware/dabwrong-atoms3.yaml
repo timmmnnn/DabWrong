@@ -69,15 +69,21 @@ script:
   - id: update_led
     mode: restart
     then:
+      # Saved settings are restored early in startup and run this script before the light
+      # is set up, which can crash the board. Skip those runs; on_boot runs it again at the end.
       - if:
           condition:
-            switch.is_on: led_on
+            lambda: return id(backlight).is_ready();
           then:
-            - light.turn_on:
-                id: backlight
-                brightness: !lambda 'return id(led_brightness).state / 100.0f;'
-          else:
-            - light.turn_off: backlight
+            - if:
+                condition:
+                  switch.is_on: led_on
+                then:
+                  - light.turn_on:
+                      id: backlight
+                      brightness: !lambda 'return id(led_brightness).state / 100.0f;'
+                else:
+                  - light.turn_off: backlight
 
 globals:
   - id: trend              # smoothed °C per second, + heating, - cooling
