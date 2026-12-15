@@ -769,6 +769,38 @@ TEST(scroll_starts_with_the_first_digit_showing) {
   CHECK_EQ(scroll_shown_frames(90), 7);
 }
 
+TEST(profiles_have_their_own_colours) {
+  // Low green, Medium orange, High red, and anything out of range is Low's
+  CHECK(profile_rgb(0).g == 255 && profile_rgb(0).r == 0);
+  CHECK(profile_rgb(1).r == 255 && profile_rgb(1).g > 0 && profile_rgb(1).g < 255);
+  CHECK(profile_rgb(2).r == 255 && profile_rgb(2).g == 0);
+  CHECK(profile_rgb(-1).g == profile_rgb(0).g && profile_rgb(-1).r == profile_rgb(0).r);
+}
+
+TEST(editing_steps_by_five_inside_the_setting_range) {
+  CHECK_NEAR(adjust_profile_temp(230, PROFILE_STEP), 235, 0);
+  CHECK_NEAR(adjust_profile_temp(230, -PROFILE_STEP), 225, 0);
+  CHECK_NEAR(adjust_profile_temp(368, PROFILE_STEP), 370, 0);
+  CHECK_NEAR(adjust_profile_temp(370, PROFILE_STEP), 370, 0);
+  CHECK_NEAR(adjust_profile_temp(92, -PROFILE_STEP), 90, 0);
+  CHECK(std::isnan(adjust_profile_temp(NAN, PROFILE_STEP)));
+}
+
+TEST(edit_mode_shows_the_temperature_over_and_over) {
+  // Holds the first digit, scrolls the rest, then starts again, never a blank grid
+  const int ms = 90;
+  CHECK_EQ(edit_scroll_frame(260, 0, ms), SCROLL_FIRST_FRAME);
+  CHECK_EQ(edit_scroll_frame(260, (EDIT_HOLD_FRAMES - 1) * ms, ms), SCROLL_FIRST_FRAME);
+  CHECK_EQ(edit_scroll_frame(260, EDIT_HOLD_FRAMES * ms, ms), SCROLL_FIRST_FRAME);
+  CHECK_EQ(edit_scroll_frame(260, (EDIT_HOLD_FRAMES + 1) * ms, ms), SCROLL_FIRST_FRAME + 1);
+  const int period = EDIT_HOLD_FRAMES + scroll_shown_frames(260);
+  CHECK_EQ(edit_scroll_frame(260, period * ms, ms), SCROLL_FIRST_FRAME);
+  for (int t = 90; t <= 370; t += 5)
+    for (uint32_t e = 0; e < 5000; e += 37) CHECK(scroll_frame(t, edit_scroll_frame(t, e, ms)) != 0u);
+  CHECK_EQ(edit_scroll_frame(260, 1234, 0), SCROLL_FIRST_FRAME);
+  CHECK(EDIT_TIMEOUT_MS >= 10000);
+}
+
 TEST(scroll_shows_every_profile_temperature) {
   // Each profile's temperature, across the whole settings range, lights only the 25 LEDs
   // and shows something on every frame

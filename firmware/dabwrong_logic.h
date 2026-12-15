@@ -346,6 +346,43 @@ inline uint32_t scroll_frame(int value, int frame) {
 // press you make to stop an alert never changes the profile as well.
 inline bool click_silences(bool ready_flash, bool dunk_flash) { return ready_flash || dunk_flash; }
 
+// Each profile's colour on the grid and the AtomS3 screen: Low green, Medium orange, High red.
+struct Rgb {
+  uint8_t r, g, b;
+};
+inline Rgb profile_rgb(int p) {
+  switch (profile_to_start(p)) {
+    case 1: return {255, 110, 0};
+    case 2: return {255, 0, 0};
+    default: return {0, 255, 0};
+  }
+}
+
+// ---------- Editing a profile on the device ----------
+// A long press opens edit mode for the profile on show: a tap raises its temperature by
+// PROFILE_STEP, a double tap lowers it, and another long press (or EDIT_TIMEOUT_MS with no
+// press) finishes. The temperature stays inside the setting's range in Home Assistant.
+inline constexpr float PROFILE_STEP = 5;
+inline constexpr float PROFILE_MIN = 90;
+inline constexpr float PROFILE_MAX = 370;
+inline constexpr uint32_t EDIT_TIMEOUT_MS = 20000;
+
+inline float adjust_profile_temp(float t, float delta) {
+  if (std::isnan(t)) return NAN;
+  const float v = t + delta;
+  return v < PROFILE_MIN ? PROFILE_MIN : v > PROFILE_MAX ? PROFILE_MAX : v;
+}
+
+// While editing, the temperature shows over and over: the first digit holds still for
+// EDIT_HOLD_FRAMES frames, then the rest scrolls past, then it starts again.
+inline constexpr int EDIT_HOLD_FRAMES = 6;
+inline int edit_scroll_frame(int value, uint32_t elapsed_ms, int ms_per_frame) {
+  if (ms_per_frame <= 0) return SCROLL_FIRST_FRAME;
+  const int period = EDIT_HOLD_FRAMES + scroll_shown_frames(value);
+  const int f = (int) ((elapsed_ms / (uint32_t) ms_per_frame) % (uint32_t) period);
+  return f < EDIT_HOLD_FRAMES ? SCROLL_FIRST_FRAME : SCROLL_FIRST_FRAME + f - EDIT_HOLD_FRAMES;
+}
+
 // ---------- AtomS3 screen ----------
 // Smoothed rate of change in °C per second, updated once a second: + heating, - cooling.
 inline float next_trend(float trend, float t, float last) {

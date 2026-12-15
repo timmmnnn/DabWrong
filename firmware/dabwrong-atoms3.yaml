@@ -129,7 +129,7 @@ font:
       weight: 600
     id: font_small
     size: 13
-    glyphs: " 0123456789-.°±CDHORSTabceghiklmnorstu"
+    glyphs: " +,0123456789-.°±CDHORSTabceghiklmnoprstu"
 
 display:
   - platform: mipi_spi
@@ -171,12 +171,26 @@ display:
         return;
       }
 
+      // Editing a profile (long press): its name and temperature in the profile's colour
+      if ((int32_t) (id(edit_until) - now) > 0) {
+        const int p = dabwrong::profile_to_start(id(profile_sel));
+        const auto rgb = dabwrong::profile_rgb(p);
+        const Color accent(rgb.r, rgb.g, rgb.b);
+        it.filled_rectangle(0, 0, 128, 26, accent);
+        it.printf(64, 13, id(font_state), c_black, TextAlign::CENTER, "EDIT %s", dabwrong::profile_label(p));
+        it.printf(64, 58, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
+                  dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
+        it.print(64, 89, id(font_small), c_muted, TextAlign::CENTER, "Tap +5, double-tap -5");
+        return;
+      }
+
       // Picking a profile with the button: its name, temperature and place in the three,
-      // in green for a moment once a double click starts it
+      // in the profile's colour (Low green, Medium orange, High red)
       if ((int32_t) (id(profile_until) - now) > 0) {
         const int p = dabwrong::profile_to_start(id(profile_sel));
         const bool started = (int32_t) (id(profile_started_until) - now) > 0;
-        const Color accent = started ? c_green : c_white;
+        const auto rgb = dabwrong::profile_rgb(p);
+        const Color accent(rgb.r, rgb.g, rgb.b);
         it.filled_rectangle(0, 0, 128, 26, accent);
         it.print(64, 13, id(font_state), c_black, TextAlign::CENTER, dabwrong::profile_label(p));
         it.printf(64, 58, id(font_temp), accent, TextAlign::CENTER, "%.0f°",

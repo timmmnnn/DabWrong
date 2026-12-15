@@ -109,14 +109,30 @@ light:
                 return;
               }
 
-              // Picking a profile with the button: its temperature scrolls across in white, starting
-              // with the first digit already showing,
-              // then 1, 2 or 3 white dots across the middle row show which profile it is.
-              // The dots flash green for a moment once a double click starts it.
+              // Editing a profile (long press): its temperature, over and over in the profile's colour
+              if ((int32_t) (id(edit_until) - now) > 0) {
+                const int p = dabwrong::profile_to_start(id(profile_sel));
+                const int temp = (int) lroundf(dabwrong::profile_temp(p, id(profile_low).state,
+                                                                     id(profile_medium).state,
+                                                                     id(profile_high).state));
+                const auto rgb = dabwrong::profile_rgb(p);
+                const int frame = dabwrong::edit_scroll_frame(temp, now - id(edit_changed_ms), ${scroll_ms});
+                const uint32_t digits = dabwrong::scroll_frame(temp, frame);
+                for (int i = 0; i < 25; i++)
+                  if (digits & (1u << i)) it[i] = Color(rgb.r, rgb.g, rgb.b);
+                return;
+              }
+
+              // Picking a profile with the button: its temperature scrolls across in the profile's
+              // colour (Low green, Medium orange, High red), starting with the first digit showing,
+              // then 1, 2 or 3 dots across the middle row show which profile it is.
+              // The dots flash for a moment once a double click starts it.
               if ((int32_t) (id(profile_until) - now) > 0) {
                 const bool started = (int32_t) (id(profile_started_until) - now) > 0;
                 if (started && ((now / 150) % 2) == 1) return;
                 const int p = id(profile_sel);
+                const auto rgb = dabwrong::profile_rgb(p);
+                const Color c(rgb.r, rgb.g, rgb.b);
                 if (!started) {
                   const int temp = (int) lroundf(dabwrong::profile_temp(p, id(profile_low).state,
                                                                        id(profile_medium).state,
@@ -125,12 +141,11 @@ light:
                   if (frame < dabwrong::scroll_frames(temp)) {
                     const uint32_t digits = dabwrong::scroll_frame(temp, frame);
                     for (int i = 0; i < 25; i++)
-                      if (digits & (1u << i)) it[i] = Color(255, 255, 255);
+                      if (digits & (1u << i)) it[i] = c;
                     return;
                   }
                 }
                 const uint32_t dots = dabwrong::profile_dots(p);
-                const Color c = started ? Color(0, 255, 0) : Color(255, 255, 255);
                 for (int i = 0; i < 25; i++)
                   if (dots & (1u << i)) it[i] = c;
                 return;
@@ -194,6 +209,12 @@ globals:
     type: uint32_t
     initial_value: '0'
   - id: profile_started_until  # millis() until which it flashes the profile a double click started
+    type: uint32_t
+    initial_value: '0'
+  - id: edit_until         # millis() until which edit mode stays open with no press
+    type: uint32_t
+    initial_value: '0'
+  - id: edit_changed_ms    # millis() when edit mode opened or the temperature last changed
     type: uint32_t
     initial_value: '0'
   - id: session_hot        # set once the banger reaches the ready window; arms the dunk alarm
@@ -501,7 +522,7 @@ binary_sensor:
       number: GPIO39
       inverted: true
     on_multi_click:
-      # Double click: start the picked profile
+      # Double click: -5 °C while editing; otherwise start the picked profile
       - timing:
           - ON for at most 800ms
           - OFF for at most 400ms
@@ -509,16 +530,22 @@ binary_sensor:
           - OFF for at least 50ms
         then:
           - script.execute: start_profile
-      # Single click: stop the flash and the beep, or when nothing is going, pick the next profile
+      # Single click: +5 °C while editing; otherwise stop the flash and the beep, or when
+      # nothing is going, pick the next profile
       - timing:
           - ON for 50ms to 800ms
           - OFF for at least 400ms
         then:
           - script.execute: button_click
     on_click:
-      # Hold for about 1 second: buzzer on or off
+      # Hold for 1 to 3 seconds: edit the profile on show, or finish editing
       - min_length: 1s
-        max_length: 5s
+        max_length: 3s
+        then:
+          - script.execute: toggle_edit
+      # Hold for about 5 seconds: buzzer on or off
+      - min_length: 4s
+        max_length: 10s
         then:
           - switch.toggle: sound_on
 
@@ -583,6 +610,10 @@ script:
     then:
       - lambda: |-
           const uint32_t now = millis();
+          if ((int32_t) (id(edit_until) - now) > 0) {
+            id(edit_step).execute(dabwrong::PROFILE_STEP);
+            return;
+          }
           const bool ready_flash = (int32_t) (id(flash_until) - now) > 0;
           const bool dunk_flash = (int32_t) (id(dunk_until) - now) > 0;
           if (dabwrong::click_silences(ready_flash, dunk_flash)) {
@@ -612,6 +643,10 @@ script:
     mode: queued
     then:
       - lambda: |-
+          if ((int32_t) (id(edit_until) - millis()) > 0) {
+            id(edit_step).execute(-dabwrong::PROFILE_STEP);
+            return;
+          }
           const int p = dabwrong::profile_to_start(id(profile_sel));
           const float t = dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state,
                                                  id(profile_high).state);
@@ -625,11 +660,63 @@ script:
           call.set_value(t);
           call.perform();
           if (id(sound_on).state) id(beeper).play("start:d=16,o=6,b=180:c,g");
-      - homeassistant.event:
-          event: esphome.dab_profile
-          data:
-            profile: !lambda 'return std::string(dabwrong::profile_name(id(profile_sel)));'
-            target: !lambda 'return to_string((int) id(target_temp).state);'
+      - if:
+          condition:
+            lambda: return (int32_t) (id(profile_started_until) - millis()) > 0;
+          then:
+            - homeassistant.event:
+                event: esphome.dab_profile
+                data:
+                  profile: !lambda 'return std::string(dabwrong::profile_name(id(profile_sel)));'
+                  target: !lambda 'return to_string((int) id(target_temp).state);'
+
+  # Long press: open edit mode for the profile on show, or finish editing
+  - id: toggle_edit
+    mode: queued
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          const int p = dabwrong::profile_to_start(id(profile_sel));
+          id(profile_sel) = p;
+          if ((int32_t) (id(edit_until) - now) > 0) {
+            // Finished: show the profile's dots for a moment
+            id(edit_until) = 0;
+            id(profile_started_until) = 0;
+            id(profile_picked_ms) = now - 600000;   // past the scroll, straight to the dots
+            id(profile_until) = now + ${dots_seconds} * 1000;
+            ESP_LOGI("profile", "Finished editing the %s profile", dabwrong::profile_name(p));
+            if (id(sound_on).state) id(beeper).play("done:d=16,o=6,b=180:g,c");
+          } else {
+            id(edit_until) = now + dabwrong::EDIT_TIMEOUT_MS;
+            id(edit_changed_ms) = now;
+            id(profile_until) = 0;
+            id(profile_started_until) = 0;
+            ESP_LOGI("profile", "Editing the %s profile: tap +5, double-tap -5, hold to finish",
+                     dabwrong::profile_name(p));
+            if (id(sound_on).state) id(beeper).play("edit:d=16,o=6,b=180:c,e,g");
+          }
+
+  # A tap (+5) or double tap (-5) while editing: change the profile's temperature setting
+  - id: edit_step
+    mode: queued
+    parameters:
+      delta: float
+    then:
+      - lambda: |-
+          const int p = dabwrong::profile_to_start(id(profile_sel));
+          number::Number *num = p == 1 ? (number::Number *) &id(profile_medium)
+                              : p == 2 ? (number::Number *) &id(profile_high)
+                                       : (number::Number *) &id(profile_low);
+          const float t = dabwrong::adjust_profile_temp(num->state, delta);
+          if (std::isnan(t)) return;
+          auto call = num->make_call();
+          call.set_value(t);
+          call.perform();
+          const uint32_t now = millis();
+          id(edit_until) = now + dabwrong::EDIT_TIMEOUT_MS;
+          id(edit_changed_ms) = now;
+          ESP_LOGI("profile", "%s profile now %.0f °C", dabwrong::profile_name(p), t);
+          if (id(sound_on).state) id(beeper).play(delta > 0 ? "up:d=32,o=6,b=200:g" : "down:d=32,o=5,b=200:g");
 
   - id: ready_alert
     mode: restart

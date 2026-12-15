@@ -8,7 +8,7 @@ These test the decisions DabWrong makes, on a computer, with no board, sensor, E
 - **Dunk alarm:** arms in the ready window, fires once below the dunk temperature, arms again next session.
 - **Missing sensor:** a reading that isn't a number changes nothing.
 - **Demo mode:** a full simulated cycle drives the same states, alerts and dunk alarm as a real session, at every target and window.
-- **Button profiles:** single clicks cycle Low, Medium and High, a double click starts the one picked, its temperature scrolls across the grid in 3 × 5 digits, the grid then shows it as 1, 2 or 3 dots, and a click during an alert only silences it.
+- **Button profiles:** single clicks cycle Low, Medium and High, a double click starts the one picked, its temperature scrolls across the grid in 3 × 5 digits, the grid then shows it as 1, 2 or 3 dots, and a click during an alert only silences it, each profile has its own colour, and edit mode steps by 5 °C inside the setting range and keeps showing the temperature.
 - **Display:** the LED bar on the Atom Matrix, and the words and colours on the AtomS3 screen (Heating, Too cool, Almost, Cooling, Too hot).
 
 The logic lives in [firmware/dabwrong_logic.h](../firmware/dabwrong_logic.h). The firmware's YAML calls it, so the tests run the same code that goes on the device.
