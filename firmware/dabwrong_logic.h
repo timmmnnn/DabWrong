@@ -222,6 +222,167 @@ inline Bar led_bar(int zone, float t, float target, float tol, float idle_below,
   return Bar{lit, amber};
 }
 
+// ---------- Button profiles ----------
+// Three target temperatures you pick with the button on the device. A single click moves
+// to the next profile and shows it; a double click starts it, which makes its temperature
+// the Target temperature.
+inline constexpr int PROFILE_COUNT = 3;
+
+// The profile after p, back to the first after the last. Anything out of range, such as
+// -1 for nothing picked yet, starts at the first.
+inline int next_profile(int p) { return (p >= 0 && p < PROFILE_COUNT - 1) ? p + 1 : 0; }
+
+// The profile a double click starts: the one picked, or the first if none has been.
+inline int profile_to_start(int p) { return (p >= 0 && p < PROFILE_COUNT) ? p : 0; }
+
+// The temperature of profile p, given the three profile settings.
+inline float profile_temp(int p, float low, float medium, float high) {
+  switch (profile_to_start(p)) {
+    case 1: return medium;
+    case 2: return high;
+    default: return low;
+  }
+}
+
+// Its name, for the log and the Home Assistant event, and in capitals for the AtomS3 screen.
+inline const char *profile_name(int p) {
+  switch (profile_to_start(p)) {
+    case 1: return "Medium";
+    case 2: return "High";
+    default: return "Low";
+  }
+}
+inline const char *profile_label(int p) {
+  switch (profile_to_start(p)) {
+    case 1: return "MEDIUM";
+    case 2: return "HIGH";
+    default: return "LOW";
+  }
+}
+
+// The LEDs of the Atom Matrix grid that show profile p: one, two or three dots across the
+// middle row, as a bit mask (bit i is LED i, top-left first, row by row).
+inline uint32_t profile_dots(int p) {
+  switch (profile_to_start(p)) {
+    case 1: return (1u << 11) | (1u << 13);
+    case 2: return (1u << 10) | (1u << 12) | (1u << 14);
+    default: return 1u << 12;
+  }
+}
+
+// ---------- Scrolling numbers on the Atom Matrix grid ----------
+// When you pick a profile, its temperature scrolls across the 5 x 5 grid from right to
+// left in 3 x 5 digits, one blank column between digits, then the profile's dots show.
+
+// One digit as 5 rows of 3 bits, top row first; bit 2 is the left column.
+inline uint8_t digit_row(int digit, int row) {
+  static const uint8_t font[10][5] = {
+      {7, 5, 5, 5, 7},  // 0
+      {2, 6, 2, 2, 7},  // 1
+      {7, 1, 7, 4, 7},  // 2
+      {7, 1, 7, 1, 7},  // 3
+      {5, 5, 7, 1, 1},  // 4
+      {7, 4, 7, 1, 7},  // 5
+      {7, 4, 7, 5, 7},  // 6
+      {7, 1, 1, 1, 1},  // 7
+      {7, 5, 7, 5, 7},  // 8
+      {7, 5, 7, 1, 7},  // 9
+  };
+  if (digit < 0 || digit > 9 || row < 0 || row > 4) return 0;
+  return font[digit][row];
+}
+
+// How many digits a whole number has (0 to 9999; a negative number counts as 0).
+inline int digit_count(int value) {
+  if (value < 10) return 1;
+  if (value < 100) return 2;
+  if (value < 1000) return 3;
+  return 4;
+}
+
+// The digit at position i (0 = first, as you read it) of value.
+inline int digit_at(int value, int i) {
+  if (value < 0) value = 0;
+  if (value > 9999) value = 9999;
+  int d = value;
+  for (int k = digit_count(value) - 1 - i; k > 0; k--) d /= 10;
+  return d % 10;
+}
+
+// How many columns wide the number is: 3 per digit, 1 blank between digits.
+inline int scroll_width(int value) { return digit_count(value) * 4 - 1; }
+
+// How many frames the scroll takes, from the first column coming in at the right edge
+// to the last one leaving at the left.
+inline int scroll_frames(int value) { return scroll_width(value) + 4; }
+
+// The frame a scroll starts on: the first digit already in full at the left edge, so a
+// click shows the number at once instead of a blank grid while it slides in.
+constexpr int SCROLL_FIRST_FRAME = 4;
+
+// How many frames are left to show from SCROLL_FIRST_FRAME until the number has gone.
+inline int scroll_shown_frames(int value) { return scroll_frames(value) - SCROLL_FIRST_FRAME; }
+
+// The grid for one frame of the scroll, as a bit mask (bit i is LED i, top-left first,
+// row by row). Frame 0 shows the number's first column at the right edge; each frame
+// moves it one column left. Before frame 0 and from scroll_frames() on, the grid is blank.
+inline uint32_t scroll_frame(int value, int frame) {
+  if (value < 0) value = 0;
+  if (value > 9999) value = 9999;
+  const int width = scroll_width(value);
+  uint32_t mask = 0;
+  for (int x = 0; x < 5; x++) {
+    const int col = x + frame - 4;  // which column of the number is at grid column x
+    if (col < 0 || col >= width || col % 4 == 3) continue;
+    const int digit = digit_at(value, col / 4);
+    const int bit = 2 - col % 4;
+    for (int row = 0; row < 5; row++)
+      if (digit_row(digit, row) & (1 << bit)) mask |= 1u << (row * 5 + x);
+  }
+  return mask;
+}
+
+// A single click only silences while the ready flash or the dunk flash is going, so the
+// press you make to stop an alert never changes the profile as well.
+inline bool click_silences(bool ready_flash, bool dunk_flash) { return ready_flash || dunk_flash; }
+
+// Each profile's colour on the grid and the AtomS3 screen: Low green, Medium orange, High red.
+struct Rgb {
+  uint8_t r, g, b;
+};
+inline Rgb profile_rgb(int p) {
+  switch (profile_to_start(p)) {
+    case 1: return {255, 110, 0};
+    case 2: return {255, 0, 0};
+    default: return {0, 255, 0};
+  }
+}
+
+// ---------- Editing a profile on the device ----------
+// A long press opens edit mode for the profile on show: a tap raises its temperature by
+// PROFILE_STEP, a double tap lowers it, and another long press (or EDIT_TIMEOUT_MS with no
+// press) finishes. The temperature stays inside the setting's range in Home Assistant.
+inline constexpr float PROFILE_STEP = 5;
+inline constexpr float PROFILE_MIN = 90;
+inline constexpr float PROFILE_MAX = 370;
+inline constexpr uint32_t EDIT_TIMEOUT_MS = 20000;
+
+inline float adjust_profile_temp(float t, float delta) {
+  if (std::isnan(t)) return NAN;
+  const float v = t + delta;
+  return v < PROFILE_MIN ? PROFILE_MIN : v > PROFILE_MAX ? PROFILE_MAX : v;
+}
+
+// While editing, the temperature shows over and over: the first digit holds still for
+// EDIT_HOLD_FRAMES frames, then the rest scrolls past, then it starts again.
+inline constexpr int EDIT_HOLD_FRAMES = 6;
+inline int edit_scroll_frame(int value, uint32_t elapsed_ms, int ms_per_frame) {
+  if (ms_per_frame <= 0) return SCROLL_FIRST_FRAME;
+  const int period = EDIT_HOLD_FRAMES + scroll_shown_frames(value);
+  const int f = (int) ((elapsed_ms / (uint32_t) ms_per_frame) % (uint32_t) period);
+  return f < EDIT_HOLD_FRAMES ? SCROLL_FIRST_FRAME : SCROLL_FIRST_FRAME + f - EDIT_HOLD_FRAMES;
+}
+
 // ---------- AtomS3 screen ----------
 // Smoothed rate of change in °C per second, updated once a second: + heating, - cooling.
 inline float next_trend(float trend, float t, float last) {

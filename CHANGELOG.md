@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Button profiles: click the button on the device to pick a Low, Medium or High profile (230, 260 and 300 °C to start with, each a setting in Home Assistant), shown on the grid as its temperature scrolling across then 1, 2 or 3 dots or by name on the AtomS3 screen, and double-click to start it, which sets the Target temperature. A click during an alert still just silences it, and holding still toggles the buzzer. Starting one fires an `esphome.dab_profile` event. Three new settings: Low profile, Medium profile and High profile. Each profile has its own colour (green, orange, red), and holding the button edits the profile on show in 5 °C steps (tap up, double-tap down).
+- Changed: holding the button for about 5 seconds, not 1, now turns the buzzer on or off, because a shorter hold edits a profile.
 - Fixed a crash on every boot of the Atom Matrix, which left it in safe mode: on Wi-Fi, but never connecting to Home Assistant. The saved LED brightness was applied before the LED grid was set up. The AtomS3 firmware now waits for its backlight in the same way.
 - Contributing guide (CONTRIBUTING.md) covering local firmware and housing checks, pull request expectations, safety and naming, plus issue forms for bug reports, build reports and feature requests, and a pull request template.
 - Alerts blueprint for Home Assistant (homeassistant/blueprints/automation/dabwrong/dabwrong_alerts.yaml), added with one import button in docs/home-assistant.md: pick your DabWrong, then phones, other notify actions, speakers and any extra actions, set the messages, and choose whether demo mode alerts. Only the chosen DabWrong's events count. The plain YAML automation stays as an option.

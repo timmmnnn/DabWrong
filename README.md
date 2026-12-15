@@ -51,7 +51,7 @@ It does the same core job as competitor devices for a fraction of the price, bui
     <td width="33%" valign="top"><b>Tells your phone</b><br>A Home Assistant event when it's ready, plus an optional dunk alarm when it's time to clean the banger.</td>
   </tr>
   <tr>
-    <td valign="top"><b>Set it from your phone</b><br>Target temperature, ready window, alerts, brightness and calibration all live in Home Assistant. No buttons to learn.</td>
+    <td valign="top"><b>Set it from your phone</b><br>Target temperature, ready window, alerts, brightness and calibration all live in Home Assistant. Or click the button to pick a Low, Medium or High profile.</td>
     <td valign="top"><b>Works offline</b><br>Settings are stored on the device, so the grid keeps working when Wi-Fi or Home Assistant is down.</td>
     <td valign="top"><b>Fully open</b><br>ESPHome firmware, a parametric OpenSCAD housing that prints without supports, and an MIT licence.</td>
   </tr>
@@ -80,8 +80,9 @@ The box sits on the desk with its lens 5 to 7 cm below the banger floor. The sen
 | Green, flashing then solid | Ready. Dab now. |
 | Cyan, flashing | Dunk alarm: time to clean the banger |
 | Top corners blinking purple | The sensor itself is getting hot. Move the box back a little. |
+| Scrolling numbers, then 1, 2 or 3 dots | The profile you picked with the button and its temperature: green Low, orange Medium, red High. The dots flash when it starts. |
 
-Press the face of the Atom Matrix to stop a flash or the buzzer, or hold it for a second to turn the buzzer on or off. More in [everyday use](docs/usage.md).
+Click the face of the Atom Matrix to pick a Low, Medium or High profile (its temperature scrolls across, then 1, 2 or 3 dots), and double-click to start it. Hold it to edit the profile: tap for +5 °C, double-tap for -5 °C. A click during an alert stops the flash and the buzzer, and holding it for about 5 seconds turns the buzzer on or off. More in [everyday use](docs/usage.md).
 
 ## Prefer a screen? Use an AtomS3
 
@@ -95,7 +96,7 @@ It's the same firmware underneath, with the same device name and entities, so th
 
 - **Wiring:** the same Grove cable. On the AtomS3, yellow is G2 (SDA) and white is G1 (SCL).
 - **Flashing:** keep `dabwrong-atoms3.yaml` next to `dabwrong.yaml` and `dabwrong_logic.h`, since it builds on them, then run `esphome run firmware/dabwrong-atoms3.yaml`. In Home Assistant's ESPHome builder, put all three files in the esphome folder.
-- **Button:** press the screen to stop a flash or the buzzer, or hold it for a second to turn the buzzer on or off. An optional buzzer goes between G5 and GND.
+- **Button:** click the screen to pick a profile and double-click to start it, hold it to edit a profile, click during an alert to stop the flash or the buzzer, or hold it for about 5 seconds to turn the buzzer on or off. An optional buzzer goes between G5 and GND.
 - **Heat:** M5Stack rates the AtomS3 to 40 °C, lower than the Atom Matrix, so keep it well clear of the banger. It has the same 24 mm footprint as the Matrix, but nobody has test-fitted it in the printed shell yet.
 
 ## On your phone

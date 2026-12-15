@@ -14,6 +14,7 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | Dunk alarm | on or off | off | alarm when the banger cools to cleaning temperature |
 | Dunk alarm temperature | 60 to 200 °C | 120 °C | when the dunk alarm fires |
 | LED brightness | 10 to 100 % | 60 % | grid brightness |
+| Low profile, Medium profile, High profile | 90 to 370 °C | 230, 260 and 300 °C | the temperatures the button on the device picks from, also editable on the device by holding the button; see [usage](usage.md#the-button) |
 | LED alerts | on or off | on | the grid at all |
 | Buzzer | on or off | on | sound on the device, if a buzzer is fitted |
 | Test alert | button | | plays the ready alert to check the grid, buzzer and automation |
@@ -35,6 +36,7 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | --- | --- | --- |
 | `esphome.dab_ready` | the banger reaches the ready window in the chosen direction | `temperature`, `demo` |
 | `esphome.dab_dunk` | the banger cools to the dunk temperature after a session, once | `temperature`, `demo` |
+| `esphome.dab_profile` | a double click on the device starts a profile | `profile` (Low, Medium or High), `target` |
 
 `demo` is `"true"` when the event came from [demo mode](usage.md#demo-mode), otherwise `"false"`. Add a condition on it to keep demo runs out of an automation.
 

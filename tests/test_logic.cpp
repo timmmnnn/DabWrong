@@ -1,6 +1,6 @@
 // Tests for firmware/dabwrong_logic.h: the states, the ready alert in each "Alert when"
-// setting, hysteresis, the dunk alarm, a missing sensor, demo mode, and what the LED
-// grid and the AtomS3 screen show. Run with tests/run.sh.
+// setting, hysteresis, the dunk alarm, a missing sensor, demo mode, the button profiles,
+// and what the LED grid and the AtomS3 screen show. Run with tests/run.sh.
 //
 // The defaults below match the firmware's: target 250 °C, ready window ±8, idle below
 // 60, hysteresis 2, dunk alarm at 120, alert when cooling down.
@@ -631,4 +631,184 @@ TEST(screen_follows_a_demo_cool_down) {
   const int idle = index_of("IDLE", ready);
   CHECK(heating >= 0 && too_hot > heating && cooling > too_hot && almost > cooling && ready > almost &&
         idle > ready);
+}
+
+TEST(single_clicks_cycle_through_the_three_profiles) {
+  // Nothing picked yet (-1) starts at Low, then Medium, High and back to Low
+  CHECK_EQ(next_profile(-1), 0);
+  CHECK_EQ(next_profile(0), 1);
+  CHECK_EQ(next_profile(1), 2);
+  CHECK_EQ(next_profile(2), 0);
+  // A stored value that's out of range (from a future version, say) starts again at Low
+  CHECK_EQ(next_profile(7), 0);
+  int p = -1;
+  for (int i = 0; i < 30; i++) {
+    p = next_profile(p);
+    CHECK(p >= 0 && p < PROFILE_COUNT);
+  }
+}
+
+TEST(double_click_starts_the_picked_profile_or_low) {
+  CHECK_EQ(profile_to_start(-1), 0);
+  CHECK_EQ(profile_to_start(0), 0);
+  CHECK_EQ(profile_to_start(1), 1);
+  CHECK_EQ(profile_to_start(2), 2);
+  CHECK_EQ(profile_to_start(3), 0);
+  CHECK_NEAR(profile_temp(-1, 230, 260, 300), 230, 0);
+  CHECK_NEAR(profile_temp(0, 230, 260, 300), 230, 0);
+  CHECK_NEAR(profile_temp(1, 230, 260, 300), 260, 0);
+  CHECK_NEAR(profile_temp(2, 230, 260, 300), 300, 0);
+}
+
+TEST(profile_names) {
+  CHECK_EQ(profile_name(0), "Low");
+  CHECK_EQ(profile_name(1), "Medium");
+  CHECK_EQ(profile_name(2), "High");
+  CHECK_EQ(profile_name(-1), "Low");
+  CHECK_EQ(profile_label(0), "LOW");
+  CHECK_EQ(profile_label(1), "MEDIUM");
+  CHECK_EQ(profile_label(2), "HIGH");
+}
+
+TEST(profile_dots_sit_on_the_middle_row_one_two_three) {
+  for (int p = 0; p < PROFILE_COUNT; p++) {
+    const uint32_t dots = profile_dots(p);
+    int count = 0;
+    for (int i = 0; i < 32; i++) {
+      if (!(dots & (1u << i))) continue;
+      count++;
+      CHECK(i >= 10 && i <= 14);  // middle row of the 5 x 5 grid
+    }
+    CHECK_EQ(count, p + 1);
+    // Symmetric around the centre LED, so the grid reads the same either way up
+    for (int i = 10; i <= 14; i++) CHECK_EQ((bool) (dots & (1u << i)), (bool) (dots & (1u << (24 - i))));
+  }
+}
+
+TEST(a_click_during_an_alert_only_silences_it) {
+  CHECK(click_silences(true, false));
+  CHECK(click_silences(false, true));
+  CHECK(click_silences(true, true));
+  CHECK(!click_silences(false, false));
+}
+
+TEST(starting_a_profile_moves_the_state_like_changing_the_target) {
+  // Sitting at 262 °C: Ready for the Medium profile (260 ±8), Too hot for Low (230 ±8)
+  Device d(defaults());
+  d.s.target = profile_temp(1, 230, 260, 300);
+  d.read(262);
+  CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+  d.s.target = profile_temp(0, 230, 260, 300);
+  d.read(262);
+  CHECK_EQ(d.mem.zone, (int) ZONE_TOO_HOT);
+  // Cooling into Low's window then gives the usual ready alert
+  d.reset_counts();
+  d.ramp(262, 235);
+  CHECK_EQ(d.alerts, 1);
+}
+
+// The grid as text, top row first, '#' for a lit LED, for readable scroll tests.
+static std::string grid(uint32_t mask) {
+  std::string out;
+  for (int row = 0; row < 5; row++) {
+    for (int x = 0; x < 5; x++) out += (mask & (1u << (row * 5 + x))) ? '#' : '.';
+    if (row < 4) out += '/';
+  }
+  return out;
+}
+
+TEST(scroll_digits_are_three_by_five) {
+  // Every digit fits 3 columns, uses every row, and no two look the same
+  for (int d = 0; d <= 9; d++) {
+    for (int row = 0; row < 5; row++) CHECK(digit_row(d, row) <= 7);
+    for (int e = d + 1; e <= 9; e++) {
+      bool differ = false;
+      for (int row = 0; row < 5; row++) differ = differ || digit_row(d, row) != digit_row(e, row);
+      CHECK(differ);
+    }
+  }
+  CHECK_EQ((int) digit_row(10, 0), 0);
+  CHECK_EQ((int) digit_row(0, 5), 0);
+}
+
+TEST(scroll_reads_the_digits_in_order) {
+  CHECK_EQ(digit_count(5), 1);
+  CHECK_EQ(digit_count(90), 2);
+  CHECK_EQ(digit_count(260), 3);
+  CHECK_EQ(digit_count(1000), 4);
+  CHECK_EQ(digit_at(260, 0), 2);
+  CHECK_EQ(digit_at(260, 1), 6);
+  CHECK_EQ(digit_at(260, 2), 0);
+  CHECK_EQ(digit_at(90, 0), 9);
+  CHECK_EQ(digit_at(90, 1), 0);
+  CHECK_EQ(scroll_width(260), 11);
+  CHECK_EQ(scroll_frames(260), 15);
+  CHECK_EQ(scroll_frames(90), 11);
+}
+
+TEST(scroll_enters_from_the_right_and_leaves_at_the_left) {
+  // Frame 0: the 2's left column at the right edge
+  CHECK_EQ(grid(scroll_frame(260, 0)), "....#/...../....#/....#/....#");
+  // Frame 4: the whole 2 in the left 3 columns, the blank gap, then the 6's left column
+  CHECK_EQ(grid(scroll_frame(260, 4)), "###.#/..#.#/###.#/#...#/###.#");
+  // Frame 12: the whole 0 at the left edge
+  CHECK_EQ(grid(scroll_frame(260, 12)), "###../#.#../#.#../#.#../###..");
+  // Blank before it starts and once it has gone
+  CHECK_EQ(scroll_frame(260, -1), 0u);
+  CHECK_EQ(scroll_frame(260, scroll_frames(260)), 0u);
+  CHECK(scroll_frame(260, scroll_frames(260) - 1) != 0u);
+}
+
+TEST(scroll_starts_with_the_first_digit_showing) {
+  // A click shows the number at once: the first frame drawn has the whole first digit
+  // at the left edge, never a blank grid
+  CHECK_EQ(grid(scroll_frame(260, SCROLL_FIRST_FRAME)).substr(0, 3), "###");
+  CHECK_EQ(grid(scroll_frame(300, SCROLL_FIRST_FRAME)).substr(0, 3), "###");
+  for (int t = 90; t <= 370; t++) CHECK(scroll_frame(t, SCROLL_FIRST_FRAME) != 0u);
+  CHECK_EQ(scroll_shown_frames(260), 11);
+  CHECK_EQ(scroll_shown_frames(90), 7);
+}
+
+TEST(profiles_have_their_own_colours) {
+  // Low green, Medium orange, High red, and anything out of range is Low's
+  CHECK(profile_rgb(0).g == 255 && profile_rgb(0).r == 0);
+  CHECK(profile_rgb(1).r == 255 && profile_rgb(1).g > 0 && profile_rgb(1).g < 255);
+  CHECK(profile_rgb(2).r == 255 && profile_rgb(2).g == 0);
+  CHECK(profile_rgb(-1).g == profile_rgb(0).g && profile_rgb(-1).r == profile_rgb(0).r);
+}
+
+TEST(editing_steps_by_five_inside_the_setting_range) {
+  CHECK_NEAR(adjust_profile_temp(230, PROFILE_STEP), 235, 0);
+  CHECK_NEAR(adjust_profile_temp(230, -PROFILE_STEP), 225, 0);
+  CHECK_NEAR(adjust_profile_temp(368, PROFILE_STEP), 370, 0);
+  CHECK_NEAR(adjust_profile_temp(370, PROFILE_STEP), 370, 0);
+  CHECK_NEAR(adjust_profile_temp(92, -PROFILE_STEP), 90, 0);
+  CHECK(std::isnan(adjust_profile_temp(NAN, PROFILE_STEP)));
+}
+
+TEST(edit_mode_shows_the_temperature_over_and_over) {
+  // Holds the first digit, scrolls the rest, then starts again, never a blank grid
+  const int ms = 90;
+  CHECK_EQ(edit_scroll_frame(260, 0, ms), SCROLL_FIRST_FRAME);
+  CHECK_EQ(edit_scroll_frame(260, (EDIT_HOLD_FRAMES - 1) * ms, ms), SCROLL_FIRST_FRAME);
+  CHECK_EQ(edit_scroll_frame(260, EDIT_HOLD_FRAMES * ms, ms), SCROLL_FIRST_FRAME);
+  CHECK_EQ(edit_scroll_frame(260, (EDIT_HOLD_FRAMES + 1) * ms, ms), SCROLL_FIRST_FRAME + 1);
+  const int period = EDIT_HOLD_FRAMES + scroll_shown_frames(260);
+  CHECK_EQ(edit_scroll_frame(260, period * ms, ms), SCROLL_FIRST_FRAME);
+  for (int t = 90; t <= 370; t += 5)
+    for (uint32_t e = 0; e < 5000; e += 37) CHECK(scroll_frame(t, edit_scroll_frame(t, e, ms)) != 0u);
+  CHECK_EQ(edit_scroll_frame(260, 1234, 0), SCROLL_FIRST_FRAME);
+  CHECK(EDIT_TIMEOUT_MS >= 10000);
+}
+
+TEST(scroll_shows_every_profile_temperature) {
+  // Each profile's temperature, across the whole settings range, lights only the 25 LEDs
+  // and shows something on every frame
+  for (int t = 90; t <= 370; t++) {
+    for (int f = 0; f < scroll_frames(t); f++) {
+      const uint32_t m = scroll_frame(t, f);
+      CHECK((m >> 25) == 0u);
+      CHECK(m != 0u);
+    }
+  }
 }
