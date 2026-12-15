@@ -270,6 +270,71 @@ inline uint32_t profile_dots(int p) {
   }
 }
 
+// ---------- Scrolling numbers on the Atom Matrix grid ----------
+// When you pick a profile, its temperature scrolls across the 5 x 5 grid from right to
+// left in 3 x 5 digits, one blank column between digits, then the profile's dots show.
+
+// One digit as 5 rows of 3 bits, top row first; bit 2 is the left column.
+inline uint8_t digit_row(int digit, int row) {
+  static const uint8_t font[10][5] = {
+      {7, 5, 5, 5, 7},  // 0
+      {2, 6, 2, 2, 7},  // 1
+      {7, 1, 7, 4, 7},  // 2
+      {7, 1, 7, 1, 7},  // 3
+      {5, 5, 7, 1, 1},  // 4
+      {7, 4, 7, 1, 7},  // 5
+      {7, 4, 7, 5, 7},  // 6
+      {7, 1, 1, 1, 1},  // 7
+      {7, 5, 7, 5, 7},  // 8
+      {7, 5, 7, 1, 7},  // 9
+  };
+  if (digit < 0 || digit > 9 || row < 0 || row > 4) return 0;
+  return font[digit][row];
+}
+
+// How many digits a whole number has (0 to 9999; a negative number counts as 0).
+inline int digit_count(int value) {
+  if (value < 10) return 1;
+  if (value < 100) return 2;
+  if (value < 1000) return 3;
+  return 4;
+}
+
+// The digit at position i (0 = first, as you read it) of value.
+inline int digit_at(int value, int i) {
+  if (value < 0) value = 0;
+  if (value > 9999) value = 9999;
+  int d = value;
+  for (int k = digit_count(value) - 1 - i; k > 0; k--) d /= 10;
+  return d % 10;
+}
+
+// How many columns wide the number is: 3 per digit, 1 blank between digits.
+inline int scroll_width(int value) { return digit_count(value) * 4 - 1; }
+
+// How many frames the scroll takes, from the first column coming in at the right edge
+// to the last one leaving at the left.
+inline int scroll_frames(int value) { return scroll_width(value) + 4; }
+
+// The grid for one frame of the scroll, as a bit mask (bit i is LED i, top-left first,
+// row by row). Frame 0 shows the number's first column at the right edge; each frame
+// moves it one column left. Before frame 0 and from scroll_frames() on, the grid is blank.
+inline uint32_t scroll_frame(int value, int frame) {
+  if (value < 0) value = 0;
+  if (value > 9999) value = 9999;
+  const int width = scroll_width(value);
+  uint32_t mask = 0;
+  for (int x = 0; x < 5; x++) {
+    const int col = x + frame - 4;  // which column of the number is at grid column x
+    if (col < 0 || col >= width || col % 4 == 3) continue;
+    const int digit = digit_at(value, col / 4);
+    const int bit = 2 - col % 4;
+    for (int row = 0; row < 5; row++)
+      if (digit_row(digit, row) & (1 << bit)) mask |= 1u << (row * 5 + x);
+  }
+  return mask;
+}
+
 // A single click only silences while the ready flash or the dunk flash is going, so the
 // press you make to stop an alert never changes the profile as well.
 inline bool click_silences(bool ready_flash, bool dunk_flash) { return ready_flash || dunk_flash; }

@@ -80,9 +80,9 @@ The box sits on the desk with its lens 5 to 7 cm below the banger floor. The sen
 | Green, flashing then solid | Ready. Dab now. |
 | Cyan, flashing | Dunk alarm: time to clean the banger |
 | Top corners blinking purple | The sensor itself is getting hot. Move the box back a little. |
-| 1, 2 or 3 white dots | The profile you picked with the button. Green when it starts. |
+| Scrolling numbers, then 1, 2 or 3 white dots | The profile you picked with the button and its temperature. The dots go green when it starts. |
 
-Click the face of the Atom Matrix to pick a Low, Medium or High profile (1, 2 or 3 dots), and double-click to start it. A click during an alert stops the flash and the buzzer, and holding it for a second turns the buzzer on or off. More in [everyday use](docs/usage.md).
+Click the face of the Atom Matrix to pick a Low, Medium or High profile (its temperature scrolls across, then 1, 2 or 3 dots), and double-click to start it. A click during an alert stops the flash and the buzzer, and holding it for a second turns the buzzer on or off. More in [everyday use](docs/usage.md).
 
 ## Prefer a screen? Use an AtomS3
 

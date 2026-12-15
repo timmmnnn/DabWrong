@@ -18,14 +18,15 @@
 | Flashing cyan | dunk alarm: time to clean |
 | Top corners blinking purple | sensor body above 70 °C; move it further away or shade it |
 | Top centre LED blinking white every 2 seconds | Demo mode is on: the readings are simulated |
-| 1, 2 or 3 white dots across the middle row | the profile you just picked with the button: Low, Medium or High |
+| White numbers scrolling across | the temperature of the profile you just picked with the button |
+| 1, 2 or 3 white dots across the middle row | which profile that is: Low, Medium or High |
 | Those dots flashing green | the profile just started: it's now your target |
 
 ## The button
 
 Press the whole face of the Atom Matrix.
 
-- **Single click:** picks the next temperature profile: Low, then Medium, then High, then Low again. The grid shows it for 4 seconds as 1, 2 or 3 white dots across the middle row, and the buzzer pips the same number of times.
+- **Single click:** picks the next temperature profile: Low, then Medium, then High, then Low again. Its temperature scrolls across the grid (about 2 seconds), then 1, 2 or 3 white dots across the middle row show which profile it is for 2 more seconds. The buzzer pips the same number of times.
 - **Double click:** starts the profile on show, or the last one you picked. Its temperature becomes your Target temperature, the dots flash green and the buzzer chirps.
 - **Single click during an alert:** stops the ready flash, the dunk flash and the buzzer, and leaves the profile alone.
 - **Hold about 1 second:** turns the buzzer on or off.

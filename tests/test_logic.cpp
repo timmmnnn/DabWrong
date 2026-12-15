@@ -706,3 +706,67 @@ TEST(starting_a_profile_moves_the_state_like_changing_the_target) {
   d.ramp(262, 235);
   CHECK_EQ(d.alerts, 1);
 }
+
+// The grid as text, top row first, '#' for a lit LED, for readable scroll tests.
+static std::string grid(uint32_t mask) {
+  std::string out;
+  for (int row = 0; row < 5; row++) {
+    for (int x = 0; x < 5; x++) out += (mask & (1u << (row * 5 + x))) ? '#' : '.';
+    if (row < 4) out += '/';
+  }
+  return out;
+}
+
+TEST(scroll_digits_are_three_by_five) {
+  // Every digit fits 3 columns, uses every row, and no two look the same
+  for (int d = 0; d <= 9; d++) {
+    for (int row = 0; row < 5; row++) CHECK(digit_row(d, row) <= 7);
+    for (int e = d + 1; e <= 9; e++) {
+      bool differ = false;
+      for (int row = 0; row < 5; row++) differ = differ || digit_row(d, row) != digit_row(e, row);
+      CHECK(differ);
+    }
+  }
+  CHECK_EQ((int) digit_row(10, 0), 0);
+  CHECK_EQ((int) digit_row(0, 5), 0);
+}
+
+TEST(scroll_reads_the_digits_in_order) {
+  CHECK_EQ(digit_count(5), 1);
+  CHECK_EQ(digit_count(90), 2);
+  CHECK_EQ(digit_count(260), 3);
+  CHECK_EQ(digit_count(1000), 4);
+  CHECK_EQ(digit_at(260, 0), 2);
+  CHECK_EQ(digit_at(260, 1), 6);
+  CHECK_EQ(digit_at(260, 2), 0);
+  CHECK_EQ(digit_at(90, 0), 9);
+  CHECK_EQ(digit_at(90, 1), 0);
+  CHECK_EQ(scroll_width(260), 11);
+  CHECK_EQ(scroll_frames(260), 15);
+  CHECK_EQ(scroll_frames(90), 11);
+}
+
+TEST(scroll_enters_from_the_right_and_leaves_at_the_left) {
+  // Frame 0: the 2's left column at the right edge
+  CHECK_EQ(grid(scroll_frame(260, 0)), "....#/...../....#/....#/....#");
+  // Frame 4: the whole 2 in the left 3 columns, the blank gap, then the 6's left column
+  CHECK_EQ(grid(scroll_frame(260, 4)), "###.#/..#.#/###.#/#...#/###.#");
+  // Frame 12: the whole 0 at the left edge
+  CHECK_EQ(grid(scroll_frame(260, 12)), "###../#.#../#.#../#.#../###..");
+  // Blank before it starts and once it has gone
+  CHECK_EQ(scroll_frame(260, -1), 0u);
+  CHECK_EQ(scroll_frame(260, scroll_frames(260)), 0u);
+  CHECK(scroll_frame(260, scroll_frames(260) - 1) != 0u);
+}
+
+TEST(scroll_shows_every_profile_temperature) {
+  // Each profile's temperature, across the whole settings range, lights only the 25 LEDs
+  // and shows something on every frame
+  for (int t = 90; t <= 370; t++) {
+    for (int f = 0; f < scroll_frames(t); f++) {
+      const uint32_t m = scroll_frame(t, f);
+      CHECK((m >> 25) == 0u);
+      CHECK(m != 0u);
+    }
+  }
+}

@@ -10,7 +10,8 @@ substitutions:
   nearly_band: "15"     # °C above the ready window where the grid turns amber
   hot_span: "150"       # °C above the window that fills the whole grid red
   flash_seconds: "20"   # how long the grid flashes green when ready
-  profile_seconds: "4"  # how long a single click shows the profile it picked
+  scroll_ms: "110"      # ms per column when a picked profile's temperature scrolls across the grid
+  dots_seconds: "2"     # how long the profile's dots show after its temperature has scrolled past
   buzzer_pin: GPIO22    # optional passive buzzer, between this pin and GND
   demo_room: "22"       # °C: where the demo mode's simulated banger starts and ends
   demo_overshoot: "90"  # °C above the ready window that the demo's heat-up reaches
@@ -108,12 +109,26 @@ light:
                 return;
               }
 
-              // Picking a profile with the button: 1, 2 or 3 white dots across the middle row,
-              // flashing green for a moment once a double click starts it
+              // Picking a profile with the button: its temperature scrolls across in white,
+              // then 1, 2 or 3 white dots across the middle row show which profile it is.
+              // The dots flash green for a moment once a double click starts it.
               if ((int32_t) (id(profile_until) - now) > 0) {
                 const bool started = (int32_t) (id(profile_started_until) - now) > 0;
                 if (started && ((now / 150) % 2) == 1) return;
-                const uint32_t dots = dabwrong::profile_dots(id(profile_sel));
+                const int p = id(profile_sel);
+                if (!started) {
+                  const int temp = (int) lroundf(dabwrong::profile_temp(p, id(profile_low).state,
+                                                                       id(profile_medium).state,
+                                                                       id(profile_high).state));
+                  const int frame = (int) ((now - id(profile_picked_ms)) / ${scroll_ms});
+                  if (frame < dabwrong::scroll_frames(temp)) {
+                    const uint32_t digits = dabwrong::scroll_frame(temp, frame);
+                    for (int i = 0; i < 25; i++)
+                      if (digits & (1u << i)) it[i] = Color(255, 255, 255);
+                    return;
+                  }
+                }
+                const uint32_t dots = dabwrong::profile_dots(p);
                 const Color c = started ? Color(0, 255, 0) : Color(255, 255, 255);
                 for (int i = 0; i < 25; i++)
                   if (dots & (1u << i)) it[i] = c;
@@ -172,6 +187,9 @@ globals:
     restore_value: true
     initial_value: '-1'
   - id: profile_until      # millis() until which the grid shows the picked profile
+    type: uint32_t
+    initial_value: '0'
+  - id: profile_picked_ms  # millis() when the profile was picked, for its scrolling temperature
     type: uint32_t
     initial_value: '0'
   - id: profile_started_until  # millis() until which it flashes the profile a double click started
@@ -574,10 +592,13 @@ script:
           }
           const int p = dabwrong::next_profile(id(profile_sel));
           id(profile_sel) = p;
-          id(profile_until) = now + ${profile_seconds} * 1000;
-          id(profile_started_until) = 0;
           const float t = dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state,
                                                  id(profile_high).state);
+          // Long enough for the temperature to scroll past, then the dots
+          const int scroll = std::isnan(t) ? 0 : dabwrong::scroll_frames((int) lroundf(t)) * ${scroll_ms};
+          id(profile_picked_ms) = now;
+          id(profile_until) = now + scroll + ${dots_seconds} * 1000;
+          id(profile_started_until) = 0;
           ESP_LOGI("profile", "%s profile picked (%.0f °C): double-click to start it", dabwrong::profile_name(p), t);
           if (id(sound_on).state) {
             static const char *const pips[] = {"p1:d=32,o=6,b=200:c", "p2:d=32,o=6,b=200:c,p,c",
