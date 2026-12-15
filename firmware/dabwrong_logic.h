@@ -316,6 +316,13 @@ inline int scroll_width(int value) { return digit_count(value) * 4 - 1; }
 // to the last one leaving at the left.
 inline int scroll_frames(int value) { return scroll_width(value) + 4; }
 
+// The frame a scroll starts on: the first digit already in full at the left edge, so a
+// click shows the number at once instead of a blank grid while it slides in.
+constexpr int SCROLL_FIRST_FRAME = 4;
+
+// How many frames are left to show from SCROLL_FIRST_FRAME until the number has gone.
+inline int scroll_shown_frames(int value) { return scroll_frames(value) - SCROLL_FIRST_FRAME; }
+
 // The grid for one frame of the scroll, as a bit mask (bit i is LED i, top-left first,
 // row by row). Frame 0 shows the number's first column at the right edge; each frame
 // moves it one column left. Before frame 0 and from scroll_frames() on, the grid is blank.

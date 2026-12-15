@@ -26,7 +26,7 @@
 
 Press the whole face of the Atom Matrix.
 
-- **Single click:** picks the next temperature profile: Low, then Medium, then High, then Low again. Its temperature scrolls across the grid (about 2 seconds), then 1, 2 or 3 white dots across the middle row show which profile it is for 2 more seconds. The buzzer pips the same number of times.
+- **Single click:** picks the next temperature profile: Low, then Medium, then High, then Low again. Its temperature shows at once and scrolls across the grid (about a second), then 1, 2 or 3 white dots across the middle row show which profile it is for 2 more seconds. The buzzer pips the same number of times.
 - **Double click:** starts the profile on show, or the last one you picked. Its temperature becomes your Target temperature, the dots flash green and the buzzer chirps.
 - **Single click during an alert:** stops the ready flash, the dunk flash and the buzzer, and leaves the profile alone.
 - **Hold about 1 second:** turns the buzzer on or off.

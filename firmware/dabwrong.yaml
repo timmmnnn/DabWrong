@@ -10,7 +10,7 @@ substitutions:
   nearly_band: "15"     # °C above the ready window where the grid turns amber
   hot_span: "150"       # °C above the window that fills the whole grid red
   flash_seconds: "20"   # how long the grid flashes green when ready
-  scroll_ms: "110"      # ms per column when a picked profile's temperature scrolls across the grid
+  scroll_ms: "90"       # ms per column when a picked profile's temperature scrolls across the grid
   dots_seconds: "2"     # how long the profile's dots show after its temperature has scrolled past
   buzzer_pin: GPIO22    # optional passive buzzer, between this pin and GND
   demo_room: "22"       # °C: where the demo mode's simulated banger starts and ends
@@ -109,7 +109,8 @@ light:
                 return;
               }
 
-              // Picking a profile with the button: its temperature scrolls across in white,
+              // Picking a profile with the button: its temperature scrolls across in white, starting
+              // with the first digit already showing,
               // then 1, 2 or 3 white dots across the middle row show which profile it is.
               // The dots flash green for a moment once a double click starts it.
               if ((int32_t) (id(profile_until) - now) > 0) {
@@ -120,7 +121,7 @@ light:
                   const int temp = (int) lroundf(dabwrong::profile_temp(p, id(profile_low).state,
                                                                        id(profile_medium).state,
                                                                        id(profile_high).state));
-                  const int frame = (int) ((now - id(profile_picked_ms)) / ${scroll_ms});
+                  const int frame = dabwrong::SCROLL_FIRST_FRAME + (int) ((now - id(profile_picked_ms)) / ${scroll_ms});
                   if (frame < dabwrong::scroll_frames(temp)) {
                     const uint32_t digits = dabwrong::scroll_frame(temp, frame);
                     for (int i = 0; i < 25; i++)
@@ -595,7 +596,7 @@ script:
           const float t = dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state,
                                                  id(profile_high).state);
           // Long enough for the temperature to scroll past, then the dots
-          const int scroll = std::isnan(t) ? 0 : dabwrong::scroll_frames((int) lroundf(t)) * ${scroll_ms};
+          const int scroll = std::isnan(t) ? 0 : dabwrong::scroll_shown_frames((int) lroundf(t)) * ${scroll_ms};
           id(profile_picked_ms) = now;
           id(profile_until) = now + scroll + ${dots_seconds} * 1000;
           id(profile_started_until) = 0;

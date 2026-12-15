@@ -759,6 +759,16 @@ TEST(scroll_enters_from_the_right_and_leaves_at_the_left) {
   CHECK(scroll_frame(260, scroll_frames(260) - 1) != 0u);
 }
 
+TEST(scroll_starts_with_the_first_digit_showing) {
+  // A click shows the number at once: the first frame drawn has the whole first digit
+  // at the left edge, never a blank grid
+  CHECK_EQ(grid(scroll_frame(260, SCROLL_FIRST_FRAME)).substr(0, 3), "###");
+  CHECK_EQ(grid(scroll_frame(300, SCROLL_FIRST_FRAME)).substr(0, 3), "###");
+  for (int t = 90; t <= 370; t++) CHECK(scroll_frame(t, SCROLL_FIRST_FRAME) != 0u);
+  CHECK_EQ(scroll_shown_frames(260), 11);
+  CHECK_EQ(scroll_shown_frames(90), 7);
+}
+
 TEST(scroll_shows_every_profile_temperature) {
   // Each profile's temperature, across the whole settings range, lights only the 25 LEDs
   // and shows something on every frame
