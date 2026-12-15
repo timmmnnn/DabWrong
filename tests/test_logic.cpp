@@ -1,6 +1,6 @@
 // Tests for firmware/dabwrong_logic.h: the states, the ready alert in each "Alert when"
-// setting, hysteresis, the dunk alarm, a missing sensor, demo mode, and what the LED
-// grid and the AtomS3 screen show. Run with tests/run.sh.
+// setting, hysteresis, the dunk alarm, a missing sensor, demo mode, the button profiles,
+// and what the LED grid and the AtomS3 screen show. Run with tests/run.sh.
 //
 // The defaults below match the firmware's: target 250 °C, ready window ±8, idle below
 // 60, hysteresis 2, dunk alarm at 120, alert when cooling down.
@@ -631,4 +631,78 @@ TEST(screen_follows_a_demo_cool_down) {
   const int idle = index_of("IDLE", ready);
   CHECK(heating >= 0 && too_hot > heating && cooling > too_hot && almost > cooling && ready > almost &&
         idle > ready);
+}
+
+TEST(single_clicks_cycle_through_the_three_profiles) {
+  // Nothing picked yet (-1) starts at Low, then Medium, High and back to Low
+  CHECK_EQ(next_profile(-1), 0);
+  CHECK_EQ(next_profile(0), 1);
+  CHECK_EQ(next_profile(1), 2);
+  CHECK_EQ(next_profile(2), 0);
+  // A stored value that's out of range (from a future version, say) starts again at Low
+  CHECK_EQ(next_profile(7), 0);
+  int p = -1;
+  for (int i = 0; i < 30; i++) {
+    p = next_profile(p);
+    CHECK(p >= 0 && p < PROFILE_COUNT);
+  }
+}
+
+TEST(double_click_starts_the_picked_profile_or_low) {
+  CHECK_EQ(profile_to_start(-1), 0);
+  CHECK_EQ(profile_to_start(0), 0);
+  CHECK_EQ(profile_to_start(1), 1);
+  CHECK_EQ(profile_to_start(2), 2);
+  CHECK_EQ(profile_to_start(3), 0);
+  CHECK_NEAR(profile_temp(-1, 230, 260, 300), 230, 0);
+  CHECK_NEAR(profile_temp(0, 230, 260, 300), 230, 0);
+  CHECK_NEAR(profile_temp(1, 230, 260, 300), 260, 0);
+  CHECK_NEAR(profile_temp(2, 230, 260, 300), 300, 0);
+}
+
+TEST(profile_names) {
+  CHECK_EQ(profile_name(0), "Low");
+  CHECK_EQ(profile_name(1), "Medium");
+  CHECK_EQ(profile_name(2), "High");
+  CHECK_EQ(profile_name(-1), "Low");
+  CHECK_EQ(profile_label(0), "LOW");
+  CHECK_EQ(profile_label(1), "MEDIUM");
+  CHECK_EQ(profile_label(2), "HIGH");
+}
+
+TEST(profile_dots_sit_on_the_middle_row_one_two_three) {
+  for (int p = 0; p < PROFILE_COUNT; p++) {
+    const uint32_t dots = profile_dots(p);
+    int count = 0;
+    for (int i = 0; i < 32; i++) {
+      if (!(dots & (1u << i))) continue;
+      count++;
+      CHECK(i >= 10 && i <= 14);  // middle row of the 5 x 5 grid
+    }
+    CHECK_EQ(count, p + 1);
+    // Symmetric around the centre LED, so the grid reads the same either way up
+    for (int i = 10; i <= 14; i++) CHECK_EQ((bool) (dots & (1u << i)), (bool) (dots & (1u << (24 - i))));
+  }
+}
+
+TEST(a_click_during_an_alert_only_silences_it) {
+  CHECK(click_silences(true, false));
+  CHECK(click_silences(false, true));
+  CHECK(click_silences(true, true));
+  CHECK(!click_silences(false, false));
+}
+
+TEST(starting_a_profile_moves_the_state_like_changing_the_target) {
+  // Sitting at 262 °C: Ready for the Medium profile (260 ±8), Too hot for Low (230 ±8)
+  Device d(defaults());
+  d.s.target = profile_temp(1, 230, 260, 300);
+  d.read(262);
+  CHECK_EQ(d.mem.zone, (int) ZONE_READY);
+  d.s.target = profile_temp(0, 230, 260, 300);
+  d.read(262);
+  CHECK_EQ(d.mem.zone, (int) ZONE_TOO_HOT);
+  // Cooling into Low's window then gives the usual ready alert
+  d.reset_counts();
+  d.ramp(262, 235);
+  CHECK_EQ(d.alerts, 1);
 }

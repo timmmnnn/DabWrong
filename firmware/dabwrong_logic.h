@@ -222,6 +222,58 @@ inline Bar led_bar(int zone, float t, float target, float tol, float idle_below,
   return Bar{lit, amber};
 }
 
+// ---------- Button profiles ----------
+// Three target temperatures you pick with the button on the device. A single click moves
+// to the next profile and shows it; a double click starts it, which makes its temperature
+// the Target temperature.
+inline constexpr int PROFILE_COUNT = 3;
+
+// The profile after p, back to the first after the last. Anything out of range, such as
+// -1 for nothing picked yet, starts at the first.
+inline int next_profile(int p) { return (p >= 0 && p < PROFILE_COUNT - 1) ? p + 1 : 0; }
+
+// The profile a double click starts: the one picked, or the first if none has been.
+inline int profile_to_start(int p) { return (p >= 0 && p < PROFILE_COUNT) ? p : 0; }
+
+// The temperature of profile p, given the three profile settings.
+inline float profile_temp(int p, float low, float medium, float high) {
+  switch (profile_to_start(p)) {
+    case 1: return medium;
+    case 2: return high;
+    default: return low;
+  }
+}
+
+// Its name, for the log and the Home Assistant event, and in capitals for the AtomS3 screen.
+inline const char *profile_name(int p) {
+  switch (profile_to_start(p)) {
+    case 1: return "Medium";
+    case 2: return "High";
+    default: return "Low";
+  }
+}
+inline const char *profile_label(int p) {
+  switch (profile_to_start(p)) {
+    case 1: return "MEDIUM";
+    case 2: return "HIGH";
+    default: return "LOW";
+  }
+}
+
+// The LEDs of the Atom Matrix grid that show profile p: one, two or three dots across the
+// middle row, as a bit mask (bit i is LED i, top-left first, row by row).
+inline uint32_t profile_dots(int p) {
+  switch (profile_to_start(p)) {
+    case 1: return (1u << 11) | (1u << 13);
+    case 2: return (1u << 10) | (1u << 12) | (1u << 14);
+    default: return 1u << 12;
+  }
+}
+
+// A single click only silences while the ready flash or the dunk flash is going, so the
+// press you make to stop an alert never changes the profile as well.
+inline bool click_silences(bool ready_flash, bool dunk_flash) { return ready_flash || dunk_flash; }
+
 // ---------- AtomS3 screen ----------
 // Smoothed rate of change in °C per second, updated once a second: + heating, - cooling.
 inline float next_trend(float trend, float t, float last) {

@@ -11,6 +11,7 @@
 # On this board the Matrix entities mean:
 #   LED alerts      screen on or off
 #   LED brightness  screen brightness
+# Button profiles work as on the Matrix: the screen shows the profile's name and temperature.
 # In Demo mode the line under the temperature reads "Demo  target ..." in cyan.
 
 substitutions:
@@ -120,7 +121,7 @@ font:
       weight: 800
     id: font_state
     size: 13
-    glyphs: " ABCDEGHIKLMNORSTUY"
+    glyphs: " ABCDEGHIKLMNORSTUWY"
 
   - file:
       type: gfonts
@@ -128,7 +129,7 @@ font:
       weight: 600
     id: font_small
     size: 13
-    glyphs: " 0123456789-.°±CDHORSTaeghmnorstu"
+    glyphs: " 0123456789-.°±CDHORSTabceghiklmnorstu"
 
 display:
   - platform: mipi_spi
@@ -167,6 +168,24 @@ display:
         it.fill(bg);
         it.print(64, 36, id(font_state), fg, TextAlign::CENTER, "DUNK TIME");
         if (have_t) it.printf(64, 76, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        return;
+      }
+
+      // Picking a profile with the button: its name, temperature and place in the three,
+      // in green for a moment once a double click starts it
+      if ((int32_t) (id(profile_until) - now) > 0) {
+        const int p = dabwrong::profile_to_start(id(profile_sel));
+        const bool started = (int32_t) (id(profile_started_until) - now) > 0;
+        const Color accent = started ? c_green : c_white;
+        it.filled_rectangle(0, 0, 128, 26, accent);
+        it.print(64, 13, id(font_state), c_black, TextAlign::CENTER, dabwrong::profile_label(p));
+        it.printf(64, 58, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
+                  dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
+        it.print(64, 89, id(font_small), c_muted, TextAlign::CENTER, started ? "Started" : "Double-click to start");
+        for (int i = 0; i < dabwrong::PROFILE_COUNT; i++) {
+          if (i == p) it.filled_circle(52 + i * 12, 112, 4, accent);
+          else it.circle(52 + i * 12, 112, 4, c_muted);
+        }
         return;
       }
 

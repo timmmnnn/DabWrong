@@ -10,6 +10,7 @@ substitutions:
   nearly_band: "15"     # °C above the ready window where the grid turns amber
   hot_span: "150"       # °C above the window that fills the whole grid red
   flash_seconds: "20"   # how long the grid flashes green when ready
+  profile_seconds: "4"  # how long a single click shows the profile it picked
   buzzer_pin: GPIO22    # optional passive buzzer, between this pin and GND
   demo_room: "22"       # °C: where the demo mode's simulated banger starts and ends
   demo_overshoot: "90"  # °C above the ready window that the demo's heat-up reaches
@@ -107,6 +108,18 @@ light:
                 return;
               }
 
+              // Picking a profile with the button: 1, 2 or 3 white dots across the middle row,
+              // flashing green for a moment once a double click starts it
+              if ((int32_t) (id(profile_until) - now) > 0) {
+                const bool started = (int32_t) (id(profile_started_until) - now) > 0;
+                if (started && ((now / 150) % 2) == 1) return;
+                const uint32_t dots = dabwrong::profile_dots(id(profile_sel));
+                const Color c = started ? Color(0, 255, 0) : Color(255, 255, 255);
+                for (int i = 0; i < 25; i++)
+                  if (dots & (1u << i)) it[i] = c;
+                return;
+              }
+
               if (z <= 0 || std::isnan(t)) {
                 it[12] = Color(60, 60, 60);   // dim centre dot: powered and idle
                 if (head_hot && ((now / 500) % 2) == 0) { it[0] = Color(180, 0, 255); it[4] = Color(180, 0, 255); }
@@ -152,6 +165,16 @@ globals:
     type: uint32_t
     initial_value: '0'
   - id: dunk_until         # millis() until which the grid flashes cyan for the dunk alarm
+    type: uint32_t
+    initial_value: '0'
+  - id: profile_sel        # the profile picked with the button: 0 Low, 1 Medium, 2 High, -1 none yet
+    type: int
+    restore_value: true
+    initial_value: '-1'
+  - id: profile_until      # millis() until which the grid shows the picked profile
+    type: uint32_t
+    initial_value: '0'
+  - id: profile_started_until  # millis() until which it flashes the profile a double click started
     type: uint32_t
     initial_value: '0'
   - id: session_hot        # set once the banger reaches the ready window; arms the dunk alarm
@@ -253,6 +276,53 @@ number:
     entity_category: config
     on_value:
       - script.execute: update_led
+
+  # Button profiles: a single click on the device picks one, a double click starts it,
+  # which makes its temperature the Target temperature. See docs/usage.md#the-button.
+  - platform: template
+    id: profile_low
+    name: Low profile
+    icon: mdi:numeric-1-circle
+    unit_of_measurement: "°C"
+    device_class: temperature
+    min_value: 90
+    max_value: 370
+    step: 1
+    initial_value: 230
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+  - platform: template
+    id: profile_medium
+    name: Medium profile
+    icon: mdi:numeric-2-circle
+    unit_of_measurement: "°C"
+    device_class: temperature
+    min_value: 90
+    max_value: 370
+    step: 1
+    initial_value: 260
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+  - platform: template
+    id: profile_high
+    name: High profile
+    icon: mdi:numeric-3-circle
+    unit_of_measurement: "°C"
+    device_class: temperature
+    min_value: 90
+    max_value: 370
+    step: 1
+    initial_value: 300
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
 
 select:
   - platform: template
@@ -411,22 +481,22 @@ binary_sensor:
     pin:
       number: GPIO39
       inverted: true
-    on_click:
-      # Short press: stop the flash and the beep
-      - min_length: 50ms
-        max_length: 800ms
+    on_multi_click:
+      # Double click: start the picked profile
+      - timing:
+          - ON for at most 800ms
+          - OFF for at most 400ms
+          - ON for at most 800ms
+          - OFF for at least 50ms
         then:
-          - globals.set:
-              id: flash_until
-              value: '0'
-          - globals.set:
-              id: dunk_until
-              value: '0'
-          - if:
-              condition:
-                rtttl.is_playing:
-              then:
-                - rtttl.stop:
+          - script.execute: start_profile
+      # Single click: stop the flash and the beep, or when nothing is going, pick the next profile
+      - timing:
+          - ON for 50ms to 800ms
+          - OFF for at least 400ms
+        then:
+          - script.execute: button_click
+    on_click:
       # Hold for about 1 second: buzzer on or off
       - min_length: 1s
         max_length: 5s
@@ -487,6 +557,57 @@ script:
                       effect: Dab status
                 else:
                   - light.turn_off: matrix
+
+  # Single click on the button
+  - id: button_click
+    mode: queued
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          const bool ready_flash = (int32_t) (id(flash_until) - now) > 0;
+          const bool dunk_flash = (int32_t) (id(dunk_until) - now) > 0;
+          if (dabwrong::click_silences(ready_flash, dunk_flash)) {
+            id(flash_until) = 0;
+            id(dunk_until) = 0;
+            id(beeper).stop();
+            return;
+          }
+          const int p = dabwrong::next_profile(id(profile_sel));
+          id(profile_sel) = p;
+          id(profile_until) = now + ${profile_seconds} * 1000;
+          id(profile_started_until) = 0;
+          const float t = dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state,
+                                                 id(profile_high).state);
+          ESP_LOGI("profile", "%s profile picked (%.0f °C): double-click to start it", dabwrong::profile_name(p), t);
+          if (id(sound_on).state) {
+            static const char *const pips[] = {"p1:d=32,o=6,b=200:c", "p2:d=32,o=6,b=200:c,p,c",
+                                               "p3:d=32,o=6,b=200:c,p,c,p,c"};
+            id(beeper).play(pips[p]);
+          }
+
+  # Double click on the button: the picked profile's temperature becomes the Target temperature
+  - id: start_profile
+    mode: queued
+    then:
+      - lambda: |-
+          const int p = dabwrong::profile_to_start(id(profile_sel));
+          const float t = dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state,
+                                                 id(profile_high).state);
+          if (std::isnan(t)) return;
+          id(profile_sel) = p;
+          const uint32_t now = millis();
+          id(profile_until) = now + 1500;
+          id(profile_started_until) = now + 1500;
+          ESP_LOGI("profile", "%s profile started: target %.0f °C", dabwrong::profile_name(p), t);
+          auto call = id(target_temp).make_call();
+          call.set_value(t);
+          call.perform();
+          if (id(sound_on).state) id(beeper).play("start:d=16,o=6,b=180:c,g");
+      - homeassistant.event:
+          event: esphome.dab_profile
+          data:
+            profile: !lambda 'return std::string(dabwrong::profile_name(id(profile_sel)));'
+            target: !lambda 'return to_string((int) id(target_temp).state);'
 
   - id: ready_alert
     mode: restart
