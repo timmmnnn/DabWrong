@@ -27,6 +27,7 @@ Reading past 280 °C? See [Upgrade: swap in a BCI chip](#upgrade-swap-in-a-bci-c
 | --- | --- | --- |
 | M5Stack Atom Matrix, AtomS3 **or** M5StickC Plus | the controller. The Matrix shows the LED grid, the AtomS3 and StickC Plus show a screen. The StickC Plus (v1 or v1.1, not the Plus2) has its own buzzer and battery, but doesn't fit the printed shell | yes, one of them |
 | GY-906-DCI sensor board | an MLX90614 with the **5° lens**: a long black tube, not a short metal can. Four pads marked VIN, GND, SCL, SDA | yes. The DCI tops out near 280 °C, so for hotter dabs fit a BCI chip, as the [upgrade](#upgrade-swap-in-a-bci-chip) shows |
+| GY-906-BCI sensor board | an MLX90614 with the **5° lens**: a long black tube, not a short metal can. Four pads marked VIN, GND, SCL, SDA. The BCI reads up to 380 °C. A DCI board fits the same way, but it's the medical version and stops reading at about 280 °C | yes |
 | Grove cable | a standard 4-wire Grove cable. You'll cut one plug off and keep about 8 cm | yes |
 | Shell, lid and hood | three printed parts, under 20 g of ASA or PETG | yes, for the finished build |
 | USB-C cable that carries data, and a 5 V USB charger | for flashing and power | yes |
@@ -127,7 +128,7 @@ The browser installer is for the Atom Matrix only, so the AtomS3 is flashed from
 
 Once a release includes it, the install page has its own **Install on StickC Plus** button: use that one, not the Atom button, because the StickC has the same chip as the Atom Matrix. To build it yourself:
 
-1. Put [firmware/dabwrong-stickc-plus.yaml](../firmware/dabwrong-stickc-plus.yaml), [firmware/dabwrong.yaml](../firmware/dabwrong.yaml), [firmware/dabwrong_logic.h](../firmware/dabwrong_logic.h) **and** [firmware/stickc_axp192.h](../firmware/stickc_axp192.h) side by side in your ESPHome folder.
+1. Put [firmware/dabwrong-stickc-plus.yaml](../firmware/dabwrong-stickc-plus.yaml), [firmware/dabwrong.yaml](../firmware/dabwrong.yaml) **and** [firmware/dabwrong_logic.h](../firmware/dabwrong_logic.h) side by side in your ESPHome folder.
 2. Add the same three secrets as above.
 3. Install over USB-C:
 
