@@ -872,7 +872,7 @@ script:
           struct Peek : i2c::I2CDevice {
             static i2c::I2CBus *bus_of(i2c::I2CDevice *d) { return d->*(&Peek::bus_); }
           };
-          auto *bus = static_cast<i2c::InternalI2CBus *>(Peek::bus_of(&id(mlx_sensor)));
+          auto *bus = static_cast<i2c::InternalI2CBus *>(Peek::bus_of(id(mlx_sensor)));
           i2c_master_bus_handle_t handle = nullptr;
           esp_err_t err = i2c_master_get_bus_handle((i2c_port_num_t) bus->get_port(), &handle);
           if (err == ESP_OK) err = i2c_master_bus_reset(handle);
