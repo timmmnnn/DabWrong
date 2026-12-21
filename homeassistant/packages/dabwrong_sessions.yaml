@@ -30,6 +30,8 @@
 #   - Sessions shorter than a minute are dropped, so a stray warm reading isn't logged.
 #   - Demo mode runs are never logged. Turning Demo mode on during a real session
 #     ends and logs that session at that moment, before any simulated reading counts.
+#   - The Household profile never starts a session (State reads Household, not Below
+#     target). Picking it during a session ends and logs that session at that moment.
 
 # ---------- The session in progress ----------
 # Working values for the session that's running. The automations fill them in;
@@ -109,6 +111,10 @@ automation:
         entity_id: switch.dabwrong_demo_mode
         to: "on"
         id: demo
+      - trigger: state
+        entity_id: sensor.dabwrong_state
+        to: Household
+        id: household
     conditions: []
     actions:
       - choose:
@@ -193,13 +199,15 @@ automation:
                     {% set spent = [as_timestamp(trigger.to_state.last_changed) - entered, 0] | max %}
                     {{ (states('input_number.dabwrong_session_in_window') | float(0) + spent) | round(0) }}
 
-          # Back to Idle, unplugged, or Demo mode turned on: end the session
+          # Back to Idle, unplugged, Demo mode turned on or the Household profile picked:
+          # end the session
           - conditions:
               - condition: trigger
                 id:
                   - idle
                   - gone
                   - demo
+                  - household
               - condition: state
                 entity_id: input_boolean.dabwrong_session_active
                 state: "on"

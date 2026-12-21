@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
 
 namespace dabwrong {
 
@@ -265,9 +266,15 @@ inline Bar led_bar(int zone, float t, float target, float tol, float idle_below,
 }
 
 // ---------- Button profiles ----------
-// Three target temperatures you pick with the button on the device. A single click moves
-// to the next profile, shows it and makes its temperature the Target temperature.
-inline constexpr int PROFILE_COUNT = 3;
+// Three target temperatures you pick with the button on the device, and a fourth,
+// Household, that's a plain thermometer for things around the house. A single click moves
+// to the next profile, shows it and makes its temperature the Target temperature
+// (Household has no target: it leaves the Target temperature as it is).
+inline constexpr int PROFILE_COUNT = 4;
+inline constexpr int PROFILE_HOUSEHOLD = 3;
+
+// Household: no target, no alerts, no heat soak coach or countdown, just the reading
+inline bool is_household(int p) { return p == PROFILE_HOUSEHOLD; }
 
 // The profile after p, back to the first after the last. Anything out of range, such as
 // -1 for nothing picked yet, starts at the first.
@@ -276,11 +283,12 @@ inline int next_profile(int p) { return (p >= 0 && p < PROFILE_COUNT - 1) ? p + 
 // The profile on show: the one picked, or the first if none has been.
 inline int profile_to_start(int p) { return (p >= 0 && p < PROFILE_COUNT) ? p : 0; }
 
-// The temperature of profile p, given the three profile settings.
+// The temperature of profile p, given the three profile settings. Household has none (NAN).
 inline float profile_temp(int p, float low, float medium, float high) {
   switch (profile_to_start(p)) {
     case 1: return medium;
     case 2: return high;
+    case PROFILE_HOUSEHOLD: return NAN;
     default: return low;
   }
 }
@@ -290,6 +298,7 @@ inline const char *profile_name(int p) {
   switch (profile_to_start(p)) {
     case 1: return "Medium";
     case 2: return "High";
+    case PROFILE_HOUSEHOLD: return "Household";
     default: return "Low";
   }
 }
@@ -297,18 +306,53 @@ inline const char *profile_label(int p) {
   switch (profile_to_start(p)) {
     case 1: return "MEDIUM";
     case 2: return "HIGH";
+    case PROFILE_HOUSEHOLD: return "HOUSEHOLD";
     default: return "LOW";
   }
 }
 
+// Its beep, by name in play_sound: one note, higher for each step (C6, G6, C7, G7).
+inline const char *profile_beep(int p) {
+  switch (profile_to_start(p)) {
+    case 1: return "medium";
+    case 2: return "high";
+    case PROFILE_HOUSEHOLD: return "household";
+    default: return "low";
+  }
+}
+inline bool is_profile_beep(const std::string &sound) {
+  return sound == "low" || sound == "medium" || sound == "high" || sound == "household";
+}
+
 // The LEDs of the Atom Matrix grid that show profile p: one, two or three dots across the
-// middle row, as a bit mask (bit i is LED i, top-left first, row by row).
+// middle row, or for Household the outline of a house, as a bit mask (bit i is LED i,
+// top-left first, row by row).
 inline uint32_t profile_dots(int p) {
   switch (profile_to_start(p)) {
     case 1: return (1u << 11) | (1u << 13);
     case 2: return (1u << 10) | (1u << 12) | (1u << 14);
+    case PROFILE_HOUSEHOLD:
+      return (1u << 2) | (1u << 6) | (1u << 8) | (1u << 10) | (1u << 14) | (1u << 15) | (1u << 19) |
+             (1u << 20) | (1u << 21) | (1u << 22) | (1u << 23) | (1u << 24);
     default: return 1u << 12;
   }
+}
+
+// ---------- Household readings ----------
+// The Emissivity setting is calibrated on a quartz banger, so with a DCI sensor whose gain
+// was lowered it also carries the chip's lower signal (about 0.53 for quartz at half gain;
+// see docs/dci-gain-change.md). An IR sensor's signal is in proportion to emissivity, so
+// the Household reading keeps that factor and swaps quartz for the surface you point it at:
+//   household emissivity = Emissivity x Household emissivity / QUARTZ_EMISSIVITY
+// With a stock sensor calibrated on quartz this is just the Household emissivity. Most
+// things in a house (skin, food, water, paint, wood, fabric, plastic) are 0.90 to 0.98,
+// so 0.95 reads them as well as the quartz calibration reads a banger.
+inline constexpr float QUARTZ_EMISSIVITY = 0.95f;
+inline float household_emissivity(float calibrated, float surface) {
+  if (std::isnan(calibrated)) return surface;
+  if (std::isnan(surface) || surface <= 0) return calibrated;
+  const float e = calibrated * surface / QUARTZ_EMISSIVITY;
+  return e > 1.0f ? 1.0f : e;
 }
 
 // ---------- Scrolling numbers on the Atom Matrix grid ----------
@@ -387,7 +431,8 @@ inline uint32_t scroll_frame(int value, int frame) {
 // press you make to stop an alert never changes the profile as well.
 inline bool click_silences(bool ready_flash, bool dunk_flash) { return ready_flash || dunk_flash; }
 
-// Each profile's colour on the grid and the AtomS3 screen: Low green, Medium orange, High red.
+// Each profile's colour on the grid and the screens: Low green, Medium orange, High red,
+// Household white.
 struct Rgb {
   uint8_t r, g, b;
 };
@@ -395,6 +440,7 @@ inline Rgb profile_rgb(int p) {
   switch (profile_to_start(p)) {
     case 1: return {255, 110, 0};
     case 2: return {255, 0, 0};
+    case PROFILE_HOUSEHOLD: return {255, 255, 255};
     default: return {0, 255, 0};
   }
 }

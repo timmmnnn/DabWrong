@@ -636,12 +636,14 @@ TEST(screen_follows_a_demo_cool_down) {
         idle > ready);
 }
 
-TEST(single_clicks_cycle_through_the_three_profiles) {
-  // Nothing picked yet (-1) starts at Low, then Medium, High and back to Low
+TEST(single_clicks_cycle_through_the_four_profiles) {
+  // Nothing picked yet (-1) starts at Low, then Medium, High, Household and back to Low
+  CHECK_EQ(PROFILE_COUNT, 4);
   CHECK_EQ(next_profile(-1), 0);
   CHECK_EQ(next_profile(0), 1);
   CHECK_EQ(next_profile(1), 2);
-  CHECK_EQ(next_profile(2), 0);
+  CHECK_EQ(next_profile(2), PROFILE_HOUSEHOLD);
+  CHECK_EQ(next_profile(PROFILE_HOUSEHOLD), 0);
   // A stored value that's out of range (from a future version, say) starts again at Low
   CHECK_EQ(next_profile(7), 0);
   int p = -1;
@@ -656,11 +658,20 @@ TEST(double_click_starts_the_picked_profile_or_low) {
   CHECK_EQ(profile_to_start(0), 0);
   CHECK_EQ(profile_to_start(1), 1);
   CHECK_EQ(profile_to_start(2), 2);
-  CHECK_EQ(profile_to_start(3), 0);
+  CHECK_EQ(profile_to_start(3), 3);
+  CHECK_EQ(profile_to_start(4), 0);
   CHECK_NEAR(profile_temp(-1, 230, 260, 300), 230, 0);
   CHECK_NEAR(profile_temp(0, 230, 260, 300), 230, 0);
   CHECK_NEAR(profile_temp(1, 230, 260, 300), 260, 0);
   CHECK_NEAR(profile_temp(2, 230, 260, 300), 300, 0);
+  // Household has no target temperature
+  CHECK(std::isnan(profile_temp(PROFILE_HOUSEHOLD, 230, 260, 300)));
+}
+
+TEST(only_the_household_profile_is_household) {
+  CHECK(is_household(PROFILE_HOUSEHOLD));
+  for (int p = -1; p < PROFILE_HOUSEHOLD; p++) CHECK(!is_household(p));
+  CHECK(!is_household(7));
 }
 
 TEST(profile_names) {
@@ -671,10 +682,23 @@ TEST(profile_names) {
   CHECK_EQ(profile_label(0), "LOW");
   CHECK_EQ(profile_label(1), "MEDIUM");
   CHECK_EQ(profile_label(2), "HIGH");
+  CHECK_EQ(profile_name(PROFILE_HOUSEHOLD), "Household");
+  CHECK_EQ(profile_label(PROFILE_HOUSEHOLD), "HOUSEHOLD");
+}
+
+TEST(each_profile_has_its_own_beep) {
+  CHECK_EQ(std::string(profile_beep(0)), std::string("low"));
+  CHECK_EQ(std::string(profile_beep(1)), std::string("medium"));
+  CHECK_EQ(std::string(profile_beep(2)), std::string("high"));
+  CHECK_EQ(std::string(profile_beep(PROFILE_HOUSEHOLD)), std::string("household"));
+  CHECK_EQ(std::string(profile_beep(-1)), std::string("low"));
+  for (int p = 0; p < PROFILE_COUNT; p++) CHECK(is_profile_beep(profile_beep(p)));
+  CHECK(!is_profile_beep("ready"));
+  CHECK(!is_profile_beep("click"));
 }
 
 TEST(profile_dots_sit_on_the_middle_row_one_two_three) {
-  for (int p = 0; p < PROFILE_COUNT; p++) {
+  for (int p = 0; p < PROFILE_HOUSEHOLD; p++) {
     const uint32_t dots = profile_dots(p);
     int count = 0;
     for (int i = 0; i < 32; i++) {
@@ -686,6 +710,49 @@ TEST(profile_dots_sit_on_the_middle_row_one_two_three) {
     // Symmetric around the centre LED, so the grid reads the same either way up
     for (int i = 10; i <= 14; i++) CHECK_EQ((bool) (dots & (1u << i)), (bool) (dots & (1u << (24 - i))));
   }
+}
+
+TEST(household_shows_a_house_that_reads_the_same_mirrored) {
+  const uint32_t house = profile_dots(PROFILE_HOUSEHOLD);
+  CHECK(house != 0u);
+  CHECK((house >> 25) == 0u);       // on the 5 x 5 grid
+  CHECK(house & (1u << 2));          // roof peak, top centre
+  CHECK((house & 0x1F00000u) == 0x1F00000u);   // a full bottom row: the floor
+  for (int p = 0; p < PROFILE_HOUSEHOLD; p++) CHECK(house != profile_dots(p));
+  // Left-right mirror image of itself
+  for (int row = 0; row < 5; row++)
+    for (int col = 0; col < 5; col++)
+      CHECK_EQ((bool) (house & (1u << (row * 5 + col))), (bool) (house & (1u << (row * 5 + 4 - col))));
+}
+
+TEST(household_emissivity_swaps_quartz_for_the_surface) {
+  // A stock sensor calibrated on quartz: the Household emissivity is used as it is
+  CHECK_NEAR(household_emissivity(QUARTZ_EMISSIVITY, 0.95f), 0.95f, 1e-6f);
+  CHECK_NEAR(household_emissivity(QUARTZ_EMISSIVITY, 0.90f), 0.90f, 1e-6f);
+  // A DCI sensor at half gain, calibrated to 0.53 on quartz: the chip's factor stays
+  CHECK_NEAR(household_emissivity(0.53f, 0.95f), 0.53f, 1e-6f);
+  CHECK_NEAR(household_emissivity(0.53f, 0.98f), 0.53f * 0.98f / 0.95f, 1e-6f);
+  CHECK(household_emissivity(0.53f, 0.98f) > household_emissivity(0.53f, 0.95f));
+  // Never past 1.0 (correct_emissivity then leaves the reading as it is)
+  CHECK_NEAR(household_emissivity(1.0f, 1.0f), 1.0f, 1e-6f);
+  // A missing setting falls back to the other one
+  CHECK_NEAR(household_emissivity(NAN, 0.95f), 0.95f, 1e-6f);
+  CHECK_NEAR(household_emissivity(0.53f, NAN), 0.53f, 1e-6f);
+}
+
+TEST(household_reads_skin_the_same_whichever_sensor_gain) {
+  // A surface at 36 °C in a 21 °C room with emissivity 0.95. The full-gain sensor sees
+  // e x (T^4 - Ta^4); the half-gain one sees half that, which its calibration (0.53 on
+  // quartz) already carries. Both should read back 36 °C in Household.
+  auto k4 = [](float c) { const float k = c + 273.15f; return k * k * k * k; };
+  const float ta = 21, surface = 36, e = 0.95f;
+  auto seen = [&](float factor) {
+    const float t4 = k4(ta) + factor * e * (k4(surface) - k4(ta));
+    return powf(t4, 0.25f) - 273.15f;
+  };
+  const float full = seen(1.0f), half = seen(0.53f / QUARTZ_EMISSIVITY);
+  CHECK_NEAR(correct_emissivity(full, household_emissivity(QUARTZ_EMISSIVITY, e), ta), surface, 0.05f);
+  CHECK_NEAR(correct_emissivity(half, household_emissivity(0.53f, e), ta), surface, 0.05f);
 }
 
 TEST(a_click_during_an_alert_only_silences_it) {
@@ -778,6 +845,9 @@ TEST(profiles_have_their_own_colours) {
   CHECK(profile_rgb(1).r == 255 && profile_rgb(1).g > 0 && profile_rgb(1).g < 255);
   CHECK(profile_rgb(2).r == 255 && profile_rgb(2).g == 0);
   CHECK(profile_rgb(-1).g == profile_rgb(0).g && profile_rgb(-1).r == profile_rgb(0).r);
+  // Household white
+  CHECK(profile_rgb(PROFILE_HOUSEHOLD).r == 255 && profile_rgb(PROFILE_HOUSEHOLD).g == 255 &&
+        profile_rgb(PROFILE_HOUSEHOLD).b == 255);
 }
 
 TEST(editing_steps_by_five_inside_the_setting_range) {
