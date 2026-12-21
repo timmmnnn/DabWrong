@@ -7,6 +7,9 @@
 
 #include "check.h"
 #include "dabwrong_logic.h"
+#include "cooling_curves.h"
+
+#include <algorithm>
 
 #include <vector>
 
@@ -810,12 +813,19 @@ TEST(countdown_to_ready_only_while_cooling_above_the_window) {
   CHECK(std::isnan(seconds_to_ready(NAN, 250, 8, -1.5f)));
   // Too far off to say
   CHECK(std::isnan(seconds_to_ready(390, 250, 8, -0.2f)));
-  // Shown as whole seconds under 10, then in steps of 5
+  // Shown as whole seconds up to a minute, then in steps of 5
   CHECK_EQ(countdown_shown(0.2f), 1);
   CHECK_EQ(countdown_shown(7.3f), 8);
-  CHECK_EQ(countdown_shown(11.0f), 15);
-  CHECK_EQ(countdown_shown(20.0f), 20);
+  CHECK_EQ(countdown_shown(11.0f), 11);
+  CHECK_EQ(countdown_shown(59.5f), 60);
+  CHECK_EQ(countdown_shown(61.0f), 65);
   CHECK_EQ(countdown_shown(NAN), -1);
+  // Up by a second or two from noise: it stays put; down, or a real change, it moves
+  CHECK_EQ(countdown_steady(20, 21), 20);
+  CHECK_EQ(countdown_steady(20, 22), 20);
+  CHECK_EQ(countdown_steady(20, 19), 19);
+  CHECK_EQ(countdown_steady(20, 30), 30);
+  CHECK_EQ(countdown_steady(-1, 30), 30);
 }
 
 TEST(a_stuck_hot_reading_counts_as_the_sensor_limit) {
@@ -982,4 +992,327 @@ TEST(sensor_watch_backs_off) {
   CHECK_EQ((int) dabwrong::sensor_retry_wait_ms(40), 300000);
   CHECK(dabwrong::sensor_watch(600000, 299999, 9, true) == dabwrong::SensorAction::NONE);
   CHECK(dabwrong::sensor_watch(600000, 300000, 9, true) == dabwrong::SensorAction::RESET_WITH_POWER_CUT);
+}
+
+// ---------- The cooling-curve countdown ----------
+namespace {
+
+// A banger cooling along Newton's law from `from` with cooling time `tau`
+float newton(float from, float tau, float secs) { return COOL_ROOM + (from - COOL_ROOM) * expf(-secs / tau); }
+
+// When a curve of readings (one a second) first gets down to `to`, by straight-line
+// interpolation between the readings
+template <size_t N>
+float crossing(const curves::Point (&c)[N], float to) {
+  for (size_t i = 1; i < N; i++)
+    if (c[i].t <= to) return c[i - 1].s + (c[i - 1].t - to) / (c[i - 1].t - c[i].t) * (c[i].s - c[i - 1].s);
+  return NAN;
+}
+
+template <size_t N>
+float whole_tau(const curves::Point (&c)[N]) {
+  CoolingFit f;
+  for (const auto &p : c) cool_fit_add(f, 1.0, p.s, log((double) p.t - COOL_ROOM));
+  float k = NAN, var = NAN;
+  CHECK(cool_fit_rate(f, k, var));
+  return 1.0f / k;
+}
+
+struct Errors {
+  std::vector<float> fit, line;
+  static float part(std::vector<float> v, float q) {
+    std::sort(v.begin(), v.end());
+    return v.empty() ? NAN : v[(size_t) (v.size() * q)];
+  }
+  float median(const std::vector<float> &v) const { return part(v, 0.5f); }
+};
+
+// Runs the countdown and the old straight-line estimate along a real curve for a few ready
+// windows inside it, and collects how far off each was (in seconds, before the hold),
+// starting 2 seconds in. tau_learned: what other sessions taught.
+template <size_t N>
+void replay(const curves::Point (&c)[N], float tau_learned, int sessions, Errors &e) {
+  const float hi = c[0].t, lo = c[N - 1].t;
+  for (float frac : {0.35f, 0.5f, 0.65f, 0.8f, 0.9f}) {
+    const float top = hi - (hi - lo) * frac;
+    const float tol = 5, target = top - tol;
+    const float when = crossing(c, top);
+    Countdown cd;
+    float trend = 0, last = NAN;
+    for (size_t i = 0; i < N && c[i].t > top; i++) {
+      if (!std::isnan(last)) trend = 0.6f * trend + 0.4f * (c[i].t - last);
+      last = c[i].t;
+      const auto out = countdown_step(cd, c[i].t, i == 0 ? -1.0f : trend, (uint32_t) (c[i].s * 1000), target, tol,
+                                      0, tau_learned, sessions);
+      if (i < 2) continue;
+      const float left = when - c[i].s;
+      if (!std::isnan(out.seconds)) e.fit.push_back(fabsf(out.seconds - left));
+      const float line = seconds_to_ready(c[i].t, target, tol, trend);
+      if (!std::isnan(line)) e.line.push_back(fabsf(line - left));
+    }
+  }
+}
+
+}  // namespace
+
+TEST(cooling_countdown_follows_a_newton_curve) {
+  // Target 290 ±5, Hold at target 3 s, a banger with a 120 s cooling time from 360 °C.
+  // Top of the window 295: it gets there after 120 ln(335/270) = 25.9 s, Ready 3 s later.
+  Countdown c;
+  const float tau = 120, ready_at = 120 * logf(335.0f / 270.0f) + 3;
+  int shown = -1, last_shown = 1000;
+  for (int s = 0; s <= 25; s++) {
+    const float t = newton(360, tau, s);
+    const auto out = countdown_step(c, t, -2.0f, s * 1000u, 290, 5, 3, tau, 3);
+    CHECK(!std::isnan(out.seconds));
+    CHECK_NEAR(out.seconds, ready_at - s, 0.5);
+    shown = countdown_steady(last_shown == 1000 ? -1 : last_shown, countdown_shown(out.seconds));
+    CHECK(shown <= last_shown);   // never counts up
+    last_shown = shown;
+  }
+  // In the window: it counts down the hold, and teaches the cooling time once
+  auto out = countdown_step(c, newton(360, tau, 26), -2.0f, 26000u, 290, 5, 3, tau, 3);
+  CHECK(out.learned);
+  CHECK_NEAR(out.session_tau, 120, 3);
+  CHECK_NEAR(out.seconds, 3, 0.01);
+  out = countdown_step(c, newton(360, tau, 27), -2.0f, 27000u, 290, 5, 3, tau, 3);
+  CHECK(!out.learned);
+  CHECK_NEAR(out.seconds, 2, 0.01);
+  out = countdown_step(c, newton(360, tau, 29), -2.0f, 29000u, 290, 5, 3, tau, 3);
+  CHECK(std::isnan(out.seconds));   // the ready alert's moment: the countdown is done
+}
+
+TEST(cooling_countdown_corrects_a_wrong_learned_time) {
+  // It learned 200 s, but tonight's banger cools in 90 s: within a few seconds the live
+  // fit takes over and the estimate is within a second
+  Countdown c;
+  const float truth = 90 * logf(335.0f / 270.0f);
+  float last = NAN;
+  for (int s = 0; s <= 10; s++) {
+    const auto out = countdown_step(c, newton(360, 90, s), -2.0f, s * 1000u, 290, 5, 0, 200, 5);
+    if (s == 0) CHECK(out.seconds > truth + 10);   // the learned time alone is well off
+    last = out.seconds;
+  }
+  CHECK_NEAR(last, truth - 10, 1.0);
+}
+
+TEST(cooling_countdown_starts_only_when_cooling_above_the_window) {
+  Countdown c;
+  CHECK(std::isnan(countdown_step(c, 350, 2.0f, 0, 290, 5, 3, 120, 0).seconds));    // heating up
+  CHECK(std::isnan(countdown_step(c, 350, -0.1f, 1000, 290, 5, 3, 120, 0).seconds));  // holding
+  CHECK(std::isnan(countdown_step(c, 280, -2.0f, 2000, 290, 5, 3, 120, 0).seconds));  // already in the window
+  CHECK(std::isnan(countdown_step(c, NAN, -2.0f, 3000, 290, 5, 3, 120, 0).seconds));  // no reading
+  CHECK(!std::isnan(countdown_step(c, 350, -2.0f, 4000, 290, 5, 3, 120, 0).seconds));
+  // Too far off to say: over 10 minutes
+  Countdown far;
+  CHECK(std::isnan(countdown_step(far, 500, -1.0f, 0, 100, 5, 3, 600, 3).seconds));
+}
+
+TEST(cooling_countdown_rides_out_a_glance_away_and_restarts_on_the_torch) {
+  Countdown c;
+  for (int s = 0; s < 8; s++) countdown_step(c, newton(360, 120, s), -2.0f, s * 1000u, 290, 5, 3, 120, 3);
+  // The sensor looks at the room for a second: the countdown carries on from the curve
+  const float expect = 120 * logf((newton(360, 120, 8) - 25) / 270.0f) + 3;
+  auto out = countdown_step(c, 40, -20.0f, 8000, 290, 5, 3, 120, 3);
+  CHECK_NEAR(out.seconds, expect, 0.5);
+  out = countdown_step(c, newton(360, 120, 9), -2.0f, 9000, 290, 5, 3, 120, 3);
+  CHECK_NEAR(out.seconds, expect - 1, 0.5);
+  // The torch goes back on: no countdown until it cools again
+  out = countdown_step(c, 340, 5.0f, 10000, 290, 5, 3, 120, 3);
+  CHECK(std::isnan(out.seconds));
+  CHECK(!c.cooling);
+  // Five readings in a row somewhere else (the banger moved): it starts over from there
+  Countdown m;
+  for (int s = 0; s < 5; s++) countdown_step(m, newton(360, 120, s), -2.0f, s * 1000u, 290, 5, 3, 120, 3);
+  for (int s = 5; s < 10; s++) out = countdown_step(m, newton(330, 120, s), -2.0f, s * 1000u, 290, 5, 3, 120, 3);
+  CHECK_NEAR(out.seconds, 120 * logf((newton(330, 120, 9) - 25) / 270.0f) + 3, 1.0);
+}
+
+TEST(learning_the_cooling_time) {
+  CHECK_NEAR(learn_cool_tau(125, 0, 140), 140, 0.01);       // the first session replaces the guess
+  CHECK_NEAR(learn_cool_tau(140, 1, 100), 120, 0.01);       // the second moves it half way
+  CHECK_NEAR(learn_cool_tau(120, 5, 150), 129, 0.01);       // later ones 30% of the way
+  CHECK_NEAR(learn_cool_tau(120, 5, 5000), 120 + 0.3f * (COOL_TAU_MAX - 120), 0.01);  // kept in range
+  CHECK_NEAR(learn_cool_tau(120, 5, NAN), 120, 0.01);
+  // A short stretch (under 8 s to the window) teaches nothing
+  Countdown c;
+  CountdownOut out;
+  for (int s = 0; s <= 5; s++) out = countdown_step(c, newton(305, 120, s), -2.0f, s * 1000u, 290, 5, 3, 120, 3);
+  CHECK(!out.learned);
+  // The blend: before any session the learned time counts for less
+  CHECK(cool_prior_spread(0) > cool_prior_spread(3));
+  CHECK_NEAR(cool_blend_rate(NAN, 0, false, NAN, NAN), 1 / COOL_TAU_DEFAULT, 1e-6);
+}
+
+TEST(cooling_countdown_beats_the_straight_line_on_real_curves) {
+  // Tonight's four stretches. Each is replayed with the cooling time the other three would
+  // have taught, as after a few sessions. The fit's typical error should be a second or
+  // two, and well under the straight-line estimate's.
+  const float ta = whole_tau(curves::curve_a), tb = whole_tau(curves::curve_b);
+  const float tc = whole_tau(curves::curve_c), td = whole_tau(curves::curve_d);
+  CHECK(ta > 80 && ta < 200 && tb > 80 && tb < 200 && tc > 60 && tc < 200 && td > 80 && td < 200);
+  Errors e;
+  replay(curves::curve_a, (tb + tc + td) / 3, 3, e);
+  replay(curves::curve_b, (ta + tc + td) / 3, 3, e);
+  replay(curves::curve_c, (ta + tb + td) / 3, 3, e);
+  replay(curves::curve_d, (ta + tb + tc) / 3, 3, e);
+  const float fit = e.median(e.fit), line = e.median(e.line);
+  std::printf("    real curves: off by %.1f s typically and %.1f s at worst 1 in 10 with the curve fit,"
+              " %.1f s and %.1f s with the straight line\n",
+              fit, Errors::part(e.fit, 0.9f), line, Errors::part(e.line, 0.9f));
+  CHECK(fit < 1.5f);
+  CHECK(fit < line);
+}
+
+// ---------- Heat soak coach ----------
+namespace {
+
+// Target 290, window ±5, soak line 40 over (330), 10 s soak, the firmware's idle point,
+// trend band and ceiling
+SoakSettings soak_defaults(uint32_t soak_ms = 10000, float margin = 40) {
+  return SoakSettings{290.0f, 5.0f, margin, soak_ms, 60.0f, 0.3f, 360.0f};
+}
+
+// Feeds one reading a second with the firmware's smoothed trend, counting stop cues.
+struct Soaker {
+  SoakSettings s;
+  SoakMemory m;
+  float trend = 0, last = NAN;
+  int cues = 0;
+  std::vector<int> phases;  // every phase it moved into, in order
+
+  explicit Soaker(SoakSettings settings) : s(settings) {}
+
+  void read(float t, bool at_limit = false) {
+    trend = next_trend(trend, t, last);
+    last = t;
+    const auto out = soak_step(m, t, trend, at_limit, s);
+    if (out.stop_cue) cues++;
+    if (out.changed) phases.push_back(m.phase);
+  }
+  void ramp(float from, float to, float per_s) {
+    const float step = from <= to ? per_s : -per_s;
+    for (float t = from; from <= to ? t <= to : t >= to; t += step) read(t);
+  }
+  void hold(float t, int seconds, bool at_limit = false) {
+    for (int i = 0; i < seconds; i++) read(t, at_limit);
+  }
+};
+
+}  // namespace
+
+TEST(soak_cue_after_soak_time_over_the_line) {
+  Soaker d(soak_defaults());
+  d.ramp(25, 345, 15);          // torch on: about 20 s to 345
+  CHECK_EQ(d.m.phase, SOAK_SOAKING);
+  CHECK_EQ(d.cues, 0);
+  d.hold(345, 8);
+  CHECK_EQ(d.cues, 0);           // not 10 s over the line yet
+  d.hold(345, 3);
+  CHECK_EQ(d.cues, 1);
+  CHECK_EQ(d.m.phase, SOAK_STOP);
+  d.hold(345, 5);                // still torching: the cue stays, but sounds once
+  CHECK_EQ(d.cues, 1);
+  CHECK_EQ(d.m.phase, SOAK_STOP);
+  d.ramp(345, 300, 3);           // torch off: cooling hands over to the countdown
+  CHECK_EQ(d.m.phase, SOAK_DONE);
+  CHECK_EQ(d.cues, 1);
+}
+
+TEST(soak_ignores_a_stray_reading) {
+  // The torch's flame in view can throw one reading far over the line
+  Soaker d(soak_defaults(2000));
+  d.ramp(25, 310, 15);
+  for (int i = 0; i < 6; i++) {
+    d.read(i % 2 ? 380 : 310);   // every other second over the line, never two in a row
+  }
+  CHECK_EQ(d.m.soaked_ms, 0u);
+  CHECK_EQ(d.cues, 0);
+}
+
+TEST(soak_short_when_the_torch_comes_off_early) {
+  Soaker d(soak_defaults());
+  d.ramp(25, 340, 15);
+  d.hold(340, 4);
+  d.ramp(338, 310, 4);           // cooling from over the window, soak not done
+  CHECK_EQ(d.m.phase, SOAK_SHORT);
+  CHECK_EQ(d.cues, 0);
+  const uint32_t so_far = d.m.soaked_ms;
+  CHECK(so_far > 0);
+  d.ramp(315, 345, 8);           // torch back on: the time already soaked still counts
+  CHECK_EQ(d.m.phase, SOAK_SOAKING);
+  d.hold(345, 10);
+  CHECK_EQ(d.cues, 1);
+}
+
+TEST(soak_no_short_without_reaching_the_line) {
+  // Heating to just over the window and letting it cool isn't a short soak
+  Soaker d(soak_defaults());
+  d.ramp(25, 315, 15);
+  d.ramp(314, 296, 3);
+  CHECK(d.m.phase != SOAK_SHORT);
+  CHECK_EQ(d.cues, 0);
+}
+
+TEST(soak_next_heat_up_starts_afresh) {
+  Soaker d(soak_defaults());
+  d.ramp(25, 345, 15);
+  d.hold(345, 12);
+  d.ramp(345, 270, 3);           // cooled through the window and below it
+  d.hold(270, 4);
+  CHECK_EQ(d.m.phase, SOAK_IDLE);
+  CHECK_EQ(d.m.soaked_ms, 0u);
+  d.ramp(270, 345, 10);          // the next dab: torch on again
+  d.hold(345, 5);
+  CHECK_EQ(d.m.phase, SOAK_SOAKING);
+  CHECK_EQ(d.cues, 1);
+  d.hold(345, 6);
+  CHECK_EQ(d.cues, 2);
+}
+
+TEST(soak_cue_gives_way_after_a_while) {
+  // A reading stuck at the sensor's limit never shows it cooling; the cue still ends
+  Soaker d(soak_defaults());
+  d.ramp(25, 355, 15);
+  d.hold(360, 12, true);
+  CHECK_EQ(d.m.phase, SOAK_STOP);
+  d.hold(360, 31, true);
+  CHECK_EQ(d.m.phase, SOAK_DONE);
+  CHECK_EQ(d.cues, 1);
+}
+
+TEST(soak_line_stays_under_the_ceiling) {
+  // Target 340 + 40 would be 380, over what the sensor can read: the line is the ceiling,
+  // and a reading stuck at the limit counts as over it
+  SoakSettings s = soak_defaults(3000);
+  s.target = 340;
+  CHECK_NEAR(soak_line(s.target, s.margin, s.ceiling), 360.0f, 0.01f);
+  Soaker d(s);
+  d.ramp(25, 355, 15);
+  d.hold(358, 5, true);
+  CHECK_EQ(d.cues, 1);
+}
+
+TEST(soak_time_zero_cues_at_the_line) {
+  Soaker d(soak_defaults(0));
+  d.ramp(25, 320, 15);
+  CHECK_EQ(d.cues, 0);
+  d.read(331);
+  CHECK_EQ(d.cues, 1);
+}
+
+TEST(soak_missing_reading_changes_nothing) {
+  Soaker d(soak_defaults());
+  d.ramp(25, 345, 15);
+  const SoakMemory before = d.m;
+  const auto out = soak_step(d.m, NAN, d.trend, false, d.s);
+  CHECK(!out.changed && !out.stop_cue);
+  CHECK_EQ(d.m.phase, before.phase);
+  CHECK_EQ(d.m.soaked_ms, before.soaked_ms);
+}
+
+TEST(soak_names) {
+  CHECK_EQ(std::string(soak_name(SOAK_IDLE)), std::string("Idle"));
+  CHECK_EQ(std::string(soak_name(SOAK_STOP)), std::string("Stop torch"));
+  CHECK_EQ(std::string(soak_name(SOAK_SHORT)), std::string("Short soak"));
 }
