@@ -344,6 +344,13 @@ script:
         then:
           - stop: The reading is at the sensor's limit. Let the banger cool a little, then capture.
             error: true
+      # Newer firmware says when the reading has settled; older firmware has no Reading steady
+      - if:
+          - condition: template
+            value_template: "{{ is_state('binary_sensor.' ~ dev ~ '_reading_steady', 'off') }}"
+        then:
+          - stop: The reading is still changing. Wait until it holds steady, then capture.
+            error: true
       # Points from another device don't mix with this one's
       - if:
           - condition: template

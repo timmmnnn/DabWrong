@@ -116,6 +116,21 @@ views:
                     above: 277
             grid_options:
               columns: 12
+          # Newer firmware: the sensor chip itself is warming, so readings can drift
+          - type: markdown
+            content: >-
+              <ha-alert alert-type="warning"><b>Sensor running warm.</b> The sensor chip is at
+              {{ states('sensor.dabwrong_sensor_head_temperature') | float(0) | round(0) | int }} °C
+              {%- set r = states('sensor.dabwrong_sensor_head_warming_rate') | float(0) %}
+              {%- if r > 0.5 %} and rising {{ r | round(1) }} °C a minute{% endif %}, which can make
+              the reading drift. Give it a break, or shade it or move it a little further from
+              the heat.</ha-alert>
+            visibility:
+              - condition: state
+                entity: binary_sensor.dabwrong_sensor_running_warm
+                state: "on"
+            grid_options:
+              columns: 12
           - type: gauge
             entity: sensor.dabwrong_surface_temperature
             name: Surface
@@ -300,6 +315,24 @@ views:
               navigation_path: /dashboard-dabwrong/calibrate  # dashboard address
             grid_options:
               columns: 12
+          - type: tile
+            entity: sensor.dabwrong_sensor_head_temperature
+            name: Sensor chip
+            icon: mdi:chip
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.dabwrong_sensor_head_warming_rate
+            name: Warming
+            icon: mdi:trending-up
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_sensor_head_warming_rate
+                state_not:
+                  - unavailable
+                  - unknown
+            grid_options:
+              columns: 6
           # Battery tiles only on boards with a battery (the StickC Plus)
           - type: tile
             entity: sensor.dabwrong_battery
@@ -551,12 +584,46 @@ views:
                     above: 277
             grid_options:
               columns: 12
+          # Newer firmware: wait for a steady reading before Capture
+          - type: markdown
+            content: >-
+              <ha-alert alert-type="info"><b>Still settling.</b> Wait for the reading to hold
+              steady before you press Capture. Capture won't take a point until it does.</ha-alert>
+            visibility:
+              - condition: state
+                entity: binary_sensor.dabwrong_reading_steady
+                state: "off"
+            grid_options:
+              columns: 12
+          - type: markdown
+            content: >-
+              <ha-alert alert-type="success"><b>Steady.</b> Type the reference and press Capture.</ha-alert>
+            visibility:
+              - condition: state
+                entity: binary_sensor.dabwrong_reading_steady
+                state: "on"
+            grid_options:
+              columns: 12
+          - type: markdown
+            content: >-
+              <ha-alert alert-type="warning"><b>Sensor running warm.</b> The sensor chip is at
+              {{ states('sensor.dabwrong_sensor_head_temperature') | float(0) | round(0) | int }} °C
+              {%- set r = states('sensor.dabwrong_sensor_head_warming_rate') | float(0) %}
+              {%- if r > 0.5 %} and rising {{ r | round(1) }} °C a minute{% endif %}, which can make
+              the reading drift. Give it a break, or shade it or move it a little further from
+              the heat.</ha-alert>
+            visibility:
+              - condition: state
+                entity: binary_sensor.dabwrong_sensor_running_warm
+                state: "on"
+            grid_options:
+              columns: 12
           - type: markdown
             content: |
               You need a reference: an e-rig's set temperature, an IR gun at emissivity 0.95, or a thermocouple on the banger floor.
 
               1. **Point 1, cold:** with the banger at room temperature, type the room temperature into Reference 1, then press **Capture 1**.
-              2. **Points 2 and 3, hot:** heat to two temperatures at least 40 °C apart and below the sensor's limit (about 275 °C at its usual gain), for example 200 and 260 °C. Let each settle for about a minute (an e-rig's set point is its heater, and the quartz can run a little cooler), type the reference, then press **Capture**.
+              2. **Points 2 and 3, hot:** heat to two temperatures at least 40 °C apart and below the sensor's limit (about 275 °C at its usual gain), for example 200 and 260 °C. Let each settle for about a minute (an e-rig's set point is its heater, and the quartz can run a little cooler; newer firmware shows when it's steady), type the reference, then press **Capture**.
               3. Check the result below, then press **Apply**. Nothing on DabWrong changes until you do.
             grid_options:
               columns: 12
