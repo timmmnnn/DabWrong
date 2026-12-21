@@ -4,6 +4,10 @@
 substitutions:
   name: dabwrong
   friendly_name: DabWrong
+  # Where the logic header is. Leave it as it is when dabwrong_logic.h sits next to this file.
+  # When this file comes from GitHub as a package, set it to ../firmware/dabwrong_logic.h,
+  # so ESPHome uses the repo's header and not an older copy in your ESPHome folder.
+  logic_header: dabwrong_logic.h
   idle_below: "60"      # °C: below this the device counts as idle
   hysteresis: "2"       # °C: stops the state flickering at a boundary
   head_max: "70"        # °C: warn when the sensor body itself gets this hot
@@ -35,9 +39,9 @@ esphome:
   name: ${name}
   friendly_name: ${friendly_name}
   # The state, alert, dunk alarm and demo logic, kept in C++ so tests/ can test it.
-  # Keep dabwrong_logic.h next to this file.
+  # Keep dabwrong_logic.h next to this file (or see logic_header above).
   includes:
-    - dabwrong_logic.h
+    - ${logic_header}
     - <driver/gpio.h>         # for the automatic sensor reset
     - <driver/i2c_master.h>
   on_boot:

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Follow GitHub from the ESPHome builder: a new `logic_header` substitution in dabwrong.yaml lets a build that pulls the firmware from this repo as a package use the repo's dabwrong_logic.h, even when an older copy sits in the ESPHome folder. docs/build-guide.md shows the short YAML, which keeps the device's name, key and Wi-Fi. Builds that keep dabwrong_logic.h next to the YAML are unchanged.
+
 ## 0.5.0 (2026-12-21)
 
 The heat soak coach, a Ready in countdown from the banger's cooling curve, an automatic sensor reset and new sounds on every board, screen layouts for the M5StickC Plus and the AtomS3, and phone alerts that name the profile. The firmware for all three boards changes in this release.
