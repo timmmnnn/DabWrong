@@ -959,7 +959,6 @@ script:
               {"low", 3, "low:d=16,o=6,b=200:c"},
               {"medium", 3, "medium:d=16,o=6,b=200:g"},
               {"high", 3, "high:d=16,o=7,b=200:c"},
-              {"peek", 3, "peek:d=32,o=6,b=200:e"},
               {"edit", 3, "edit:d=32,o=6,b=200:c,e,g"},
               {"done", 3, "done:d=32,o=6,b=200:g,e"},
               {"up", 3, "up:d=32,o=7,b=200:d"},
