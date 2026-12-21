@@ -1,8 +1,13 @@
-# DabWrong: phone alerts for the ready and dunk events.
+# DabWrong: phone alerts for the ready and dunk events, and when the sensor stops answering.
 # For setup from the Home Assistant UI with phones, speakers and more, use the
 # DabWrong alerts blueprint instead: see docs/home-assistant.md#alerts.
 # Replace notify.mobile_app_your_phone with your own notify action, or use a speaker announcement.
+# To mute the alerts from a dashboard, make a toggle helper named "DabWrong mute phone
+# alerts" (Settings > Devices & services > Helpers > Create helper > Toggle). Without
+# one, the alerts always go out.
 alias: DabWrong alerts
+mode: queued
+max: 5
 triggers:
   - trigger: event
     event_type: esphome.dab_ready
@@ -10,9 +15,44 @@ triggers:
   - trigger: event
     event_type: esphome.dab_dunk
     id: dunk
+  - trigger: event
+    event_type: esphome.dab_sensor
+    id: sensor
+conditions:
+  - condition: not
+    conditions:
+      - condition: state
+        entity_id: input_boolean.dabwrong_mute_phone_alerts
+        state: "on"
 actions:
+  # The profile and target of the device that sent the event, found by entity id endings
+  - variables:
+      device_ents: "{{ device_entities(trigger.event.data.device_id) }}"
+  - variables:
+      profile: >-
+        {{ states(device_ents | select('match', 'select\\..*_profile$') | first | default('')) }}
+      target: >-
+        {{ states(device_ents | select('match', 'number\\..*_target_temperature$') | first
+           | default('')) | float(0) | round(0) | int }}
+  - variables:
+      profile_temp: >-
+        {% set pattern = 'number\\..*_' ~ (profile | lower) ~ '_profile$' %}
+        {{ states(device_ents | select('match', pattern) | first | default(''))
+           | float(-100) | round(0) | int }}
+  - variables:
+      setting: >-
+        {% if profile in ['Low', 'Medium', 'High'] and (profile_temp - target) | abs < 1 %}{{ profile }} profile, {{ target }} °C{% else %}Target {{ target }} °C{% endif %}
   - action: notify.mobile_app_your_phone
     data:
       message: >-
-        {{ 'Banger ready' if trigger.id == 'ready' else 'Time to clean the banger' }}
-        at {{ trigger.event.data.temperature }} °C{{ ' (demo)' if trigger.event.data.demo == 'true' else '' }}
+        {% if trigger.id == 'sensor' %}
+        DabWrong's sensor isn't answering. Check the cable, or turn the device off and on.
+        {% else %}
+        {{ ('Banger ready. ' ~ setting ~ ', reading') if trigger.id == 'ready' else 'Time to clean the banger at' }}
+        {{ trigger.event.data.temperature }} °C{{ ' (demo)' if trigger.event.data.demo == 'true' else '' }}
+        {% endif %}
+      data:
+        # Android: one notification per kind of alert, replaced by the next, shown at once
+        tag: "dabwrong_{{ trigger.id }}"
+        priority: high
+        ttl: 0

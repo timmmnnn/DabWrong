@@ -51,6 +51,9 @@
 substitutions:
   buzzer_pin: GPIO2     # the StickC Plus's own buzzer
   screen_rotation: "0"  # 0 with button A below the screen; 180 to turn it upside down
+  sensor_sda: "32"      # the Grove port (used by the bus below and the sensor reset)
+  sensor_scl: "33"
+  sensor_power_switch: "true"   # the power chip can switch the Grove port's 5 V (EXTEN)
 
 packages:
   dabwrong: !include dabwrong.yaml
@@ -109,8 +112,8 @@ wifi:
 i2c:
   # Grove port: yellow G32 = SDA, white G33 = SCL. If the sensor isn't found, swap these two.
   - id: bus_grove
-    sda: GPIO32
-    scl: GPIO33
+    sda: GPIO${sensor_sda}
+    scl: GPIO${sensor_scl}
     frequency: 100kHz   # MLX90614 SMBus max is 100 kHz
   # Inside the stick: the AXP192 power chip (address 0x34: screen power, battery, Grove 5 V)
   - id: bus_internal
@@ -151,8 +154,7 @@ binary_sensor:
                 - lambda: |-
                     id(toast_kind) = 0;
                     id(toast_until) = millis() + 1200;
-                    if (!id(sound_on).state) id(beeper).stop();
-                    else id(beeper).play("on:d=32,o=6,b=200:c");
+                    id(play_sound).execute(std::string(id(sound_on).state ? "on" : "off"));
       - min_length: 1s
         max_length: 5s
         then:
@@ -302,8 +304,10 @@ script:
           const uint32_t ms = id(slow_reads_idle).state && id(screen_asleep) ? 1000 : 250;
           if (id(mlx_sensor).get_update_interval() != ms) {
             id(mlx_sensor).set_update_interval(ms);
-            id(mlx_sensor).stop_poller();
-            id(mlx_sensor).start_poller();
+            if (!id(sensor_resetting)) {   // a sensor reset restarts the readings itself
+              id(mlx_sensor).stop_poller();
+              id(mlx_sensor).start_poller();
+            }
           }
           ESP_LOGD("power", "Wi-Fi %s, CPU %d MHz, readings every %u ms", high ? "high" : "light",
                    (int) pm.max_freq_mhz, (unsigned) ms);
@@ -335,12 +339,32 @@ script:
             id(profile_picked_ms) = now - 600000;   // no scrolling, just the profile
             id(profile_until) = now + 4000;
             id(peek_until) = id(profile_until);
-            if (id(sound_on).state) id(beeper).play("peek:d=32,o=6,b=200:c");
+            id(play_sound).execute(std::string("peek"));
             return;
           }
           id(select_profile).execute(dabwrong::next_profile(id(profile_sel)));
 
   # The power button: the next screen layout, kept after a restart
+  # The sensor reset (dabwrong.yaml) cuts the Grove port's 5 V for a second when the sensor
+  # stops answering: AXP192 register 0x12, bit 6 (EXTEN). On USB power the port may stay
+  # powered; the reset logs whether the cut reached the sensor.
+  - id: !remove sensor_power_off
+  - id: sensor_power_off
+    then:
+      - lambda: |-
+          auto *axp = id(axp192);
+          if (axp == nullptr) return;
+          uint8_t on = 0;
+          if (axp->read_byte(0x12, &on)) axp->write_byte(0x12, on & ~0x40);
+  - id: !remove sensor_power_on
+  - id: sensor_power_on
+    then:
+      - lambda: |-
+          auto *axp = id(axp192);
+          if (axp == nullptr) return;
+          uint8_t on = 0;
+          if (axp->read_byte(0x12, &on)) axp->write_byte(0x12, on | 0x40);
+
   - id: next_layout
     mode: queued
     then:
@@ -350,7 +374,7 @@ script:
           auto call = id(screen_layout).make_call();
           call.set_index(i);
           call.perform();
-          if (id(sound_on).state) id(beeper).play("lay:d=32,o=7,b=200:c");
+          id(play_sound).execute(std::string("click"));
 
   - id: flip_screen
     mode: queued
@@ -780,6 +804,7 @@ display:
       const Color c_green(0x19, 0xE0, 0x5A);
       const Color c_amber(0xFF, 0x8A, 0x00);
       const Color c_cyan(0x00, 0xC8, 0xFF);
+      const Color c_purple(0xB4, 0x00, 0xFF);   // the heat soak coach's stop-torch cue
 
       const int W = 135, cx = 67;
       const uint32_t now = millis();
@@ -812,6 +837,20 @@ display:
         it.fill(bg);
         it.print(cx, 70, id(font_state), fg, TextAlign::CENTER, "DUNK TIME");
         if (have_t) it.printf(cx, 130, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        return;
+      }
+
+      // Heat soak coach: soaked long enough, so the whole screen flashes purple until it
+      // starts to cool, with the reading and how long it soaked
+      if (id(soak_phase) == dabwrong::SOAK_STOP) {
+        const Color bg = blink ? c_purple : c_black;
+        const Color fg = blink ? c_white : c_purple;
+        it.fill(bg);
+        it.print(cx, 56, id(font_state), fg, TextAlign::CENTER, "STOP");
+        it.print(cx, 80, id(font_state), fg, TextAlign::CENTER, "TORCH");
+        if (have_t && id(at_limit)) it.printf(cx, 136, id(font_temp), fg, TextAlign::CENTER, "%.0f+", t);
+        else if (have_t) it.printf(cx, 136, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        it.printf(cx, 196, id(font_small), fg, TextAlign::CENTER, "Soaked %d s", id(soak_secs));
         return;
       }
 
@@ -854,6 +893,28 @@ display:
         return;
       }
 
+      // The sensor isn't answering: say so, instead of a bare "--", and what the StickC is
+      // doing about it (it resets the sensor by itself, see sensor_reset in dabwrong.yaml).
+      // Not in demo mode, which needs no sensor.
+      if (id(sensor_silent) && !id(demo_mode).state) {
+        it.filled_rectangle(0, 0, W, 32, c_amber);
+        it.print(cx, 16, id(font_state), c_black, TextAlign::CENTER, "SENSOR");
+        it.print(cx, 72, id(font_state), c_amber, TextAlign::CENTER, "NOT");
+        it.print(cx, 94, id(font_state), c_amber, TextAlign::CENTER, "ANSWERING");
+        const int tries = id(sensor_tries);
+        if (id(sensor_resetting)) {
+          it.print(cx, 140, id(font_small), c_white, TextAlign::CENTER, "Resetting it");
+        } else if (tries < 3) {
+          it.print(cx, 140, id(font_small), c_white, TextAlign::CENTER, "Trying again");
+        } else {
+          it.print(cx, 140, id(font_small), c_white, TextAlign::CENTER, "Check the cable");
+          it.print(cx, 160, id(font_small), c_white, TextAlign::CENTER, "or turn the StickC");
+          it.print(cx, 180, id(font_small), c_white, TextAlign::CENTER, "off and on");
+        }
+        if (tries > 0) it.printf(cx, 226, id(font_small), c_muted, TextAlign::CENTER, "%d %s", tries, tries == 1 ? "reset" : "resets");
+        return;
+      }
+
       // Only "HEATING" or "COOLING" at the top, while it's warm and moving; nothing otherwise.
       // For a moment after the layout changes, its name instead.
       // Layouts: 0 Glass, 1 Glass minimal, 2 Ring, 3 Ring minimal, 4 Graph. The minimal ones
@@ -864,6 +925,7 @@ display:
       const char *label = "";
       if (have_t && z > 0 && id(trend) > ${trend_band}) label = "HEATING";
       else if (have_t && z > 0 && id(trend) < -${trend_band}) label = "COOLING";
+      if (have_t && id(soak_phase) == dabwrong::SOAK_SOAKING) label = "SOAKING";
       if ((int32_t) (id(layout_name_until) - now) > 0) {
         static const char *const names[] = {"GLASS", "GLASS", "RING", "RING", "GRAPH"};
         label = names[layout];
@@ -900,6 +962,10 @@ display:
       auto target_line = [&](int y, Color col) {
         if (head_hot) {
           if (blink) it.print(cx, y, id(font_small), col, TextAlign::CENTER, "Sensor hot");
+        } else if (id(soak_phase) == dabwrong::SOAK_SOAKING) {
+          // Heat soak coach: how long it has soaked so far
+          it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Soak %d of %.0f s", id(soak_secs),
+                    id(soak_time).state);
         } else if (!std::isnan(id(ready_in).state)) {
           it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Ready in %.0f s", id(ready_in).state);
         } else if (id(demo_mode).state) {
