@@ -16,6 +16,10 @@ substitutions:
   demo_room: "22"       # °C: where the demo mode's simulated banger starts and ends
   demo_overshoot: "90"  # °C above the ready window that the demo's heat-up reaches
   trend_band: "0.3"     # °C per second: rising or falling faster than this counts as moving
+  # Reading steady: the surface reading stays within this many °C (top to bottom) for
+  # this many seconds, so a calibration point can be taken
+  steady_seconds: "30"
+  steady_band: "3.0"
 
 esphome:
   name: ${name}
@@ -513,6 +517,16 @@ button:
 
 # ---------- Sensors ----------
 sensor:
+  # How fast the sensor head's own temperature is changing, over the last 30 seconds
+  - platform: template
+    id: head_rate
+    name: Sensor head warming rate
+    icon: mdi:thermometer-chevron-up
+    unit_of_measurement: "°C/min"
+    accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+
   - platform: mlx90614
     id: mlx_sensor   # the StickC Plus config points this at its Grove bus
     update_interval: 250ms
@@ -592,6 +606,14 @@ sensor:
       - throttle_average: 1s
 
 binary_sensor:
+  # The surface reading has held within steady_band °C for steady_seconds: safe to take a
+  # calibration point. The StickC Plus screen shows "Steady".
+  - platform: template
+    id: reading_steady
+    name: Reading steady
+    icon: mdi:target
+    entity_category: diagnostic
+
   - platform: template
     name: At target
     icon: mdi:check-circle
@@ -920,6 +942,43 @@ script:
 #   cool to room temperature (about 1.5 minutes, past the dunk temperature), rest (10 s).
 # It needs no sensor; with one fitted, its readings are ignored while demo is on.
 interval:
+  # Reading steady and the sensor head's warming rate, once a second
+  - interval: 1s
+    then:
+      - lambda: |-
+          static float buf[${steady_seconds}];
+          static int count = 0, next = 0;
+          const int N = ${steady_seconds};
+          const float t = id(surface_c);
+          if (std::isnan(t)) {
+            count = 0;
+          } else {
+            buf[next] = t;
+            next = (next + 1) % N;
+            if (count < N) count++;
+          }
+          bool steady = false;
+          if (count == N) {
+            float lo = buf[0], hi = buf[0];
+            for (int i = 1; i < N; i++) { lo = std::min(lo, buf[i]); hi = std::max(hi, buf[i]); }
+            steady = hi - lo <= ${steady_band};
+          }
+          if (!id(reading_steady).has_state() || id(reading_steady).state != steady)
+            id(reading_steady).publish_state(steady);
+
+          // How fast the sensor head (the MLX90614 itself, on the end of the wire) is warming
+          static float head_then = NAN;
+          static uint32_t head_then_ms = 0;
+          const float head = id(head_temp).state;
+          const uint32_t now = millis();
+          if (std::isnan(head_then)) { head_then = head; head_then_ms = now; }
+          else if (now - head_then_ms >= 30000) {
+            const float rate = (head - head_then) / ((now - head_then_ms) / 60000.0f);
+            head_then = head;
+            head_then_ms = now;
+            id(head_rate).publish_state(rate);
+          }
+
   # Once a second: how fast it's heating or cooling, and after the heat soak, how long until
   # it cools into the ready window (the Ready in sensor; the screens show it too)
   - interval: 1s
