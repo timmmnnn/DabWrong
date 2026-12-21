@@ -16,6 +16,7 @@
 - Per-banger calibration profiles, chosen from Home Assistant.
 - Cool-down curves in Home Assistant. (Session history is done: see the session log in docs/home-assistant.md.)
 - A small aiming LED like competitor devices have.
+- StickC Plus: turn the screen the right way up by itself from the built-in motion sensor (MPU6886, accelerometer only, gyro off), as well as the button B flip.
 
 ## Open questions
 

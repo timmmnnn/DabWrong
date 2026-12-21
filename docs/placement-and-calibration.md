@@ -21,26 +21,31 @@ You need a reference: a decent IR gun set to emissivity 0.95 and °C, or a therm
 
 ### Guided, in Home Assistant
 
-The Calibration section of the [dashboard](../homeassistant/dashboard.yaml) walks you through it and works out the numbers. It needs the calibration package, [homeassistant/packages/dabwrong_calibration.yaml](../homeassistant/packages/dabwrong_calibration.yaml), installed once as [Home Assistant setup](home-assistant.md#calibration-package) describes.
+The dashboard's **Calibrate** page (the button in its Device section) walks you through it on one screen and works out the numbers. It needs the calibration package, [homeassistant/packages/dabwrong_calibration.yaml](../homeassistant/packages/dabwrong_calibration.yaml), installed once as [Home Assistant setup](home-assistant.md#calibration-package) describes.
 
-1. Heat the banger and let it cool.
-2. At about 300 °C, take a reading with the reference and press **Capture point 1** at the same moment. Capture stores DabWrong's raw reading and sensor head temperature. Type the reference reading into **Reference 1**.
-3. Do the same at about 250 °C and 200 °C for points 2 and 3. One point is enough for the offset. Two or three points also check the emissivity.
-4. The card shows each point, the gap between the reference and DabWrong, and what to change. Press **Apply offset**, or **Apply emissivity and offset** when it suggests an emissivity change. Nothing on DabWrong changes until you press one.
-5. Next session, check a reading or two against the reference, then press **Clear points**.
+1. **Point 1, cold:** with the banger at room temperature, take a reading with the reference (or use the room temperature), type it into **Reference 1** and press **Capture 1**. Capture stores DabWrong's raw reading and sensor head temperature.
+2. **Points 2 and 3, hot:** heat the banger to two temperatures at least 40 °C apart and below the sensor's limit, for example 200 and 260 °C (about 275 °C is the most at a GY-906-DCI's usual gain). Let each settle for about a minute (on newer firmware the page shows Steady when it has, and Capture waits for it), type the reference into **Reference 2** or **3**, and press **Capture**. An e-rig's set temperature is its heater, and the quartz can run a little cooler, so the minute matters.
+3. The card shows each point, what DabWrong shows now and what it would show after the change. Press the Apply button it offers. Nothing on DabWrong changes until you press one.
+4. Next session, check a reading or two against the reference, then press **Clear points**.
+
+Keep every point below the sensor's limit: about 275 °C on a GY-906-DCI at its usual gain, where its reading stops (see [troubleshooting](troubleshooting.md)). Capture refuses a reading at that limit, and a point already taken there makes the card say **Retake points** with nothing to apply.
+
+With more than one DabWrong, each one's Calibrate page captures for that device. The points are shared, so capturing on one device clears points taken on another, and the Apply buttons set the device the points came from.
 
 How it works it out:
 
-- It applies the firmware's own emissivity correction to the raw readings you captured, so the result doesn't depend on what the settings were when you took the points.
+- It applies the firmware's own emissivity correction to the raw readings you captured, so the result doesn't depend on what the settings were when you took the points. That is the Reading before calibration sensor on newer firmware.
+- With firmware that has Temperature gain, and two or more points at least 40 °C apart, it fits a straight line through them: shown = reading before calibration × gain + offset. It suggests that gain (rounded to 0.001, within 0.800 to 1.200) and offset (rounded to 0.5 °C) when the line fits better than an offset alone. A cold point and a hot point give the gain the most to go on.
 - With one point, or points whose gap stays the same, it suggests an offset: the average gap, rounded to the firmware's 0.5 °C step.
-- With two or three points at least 40 °C apart whose gap changes by more than 3 °C, it tries every emissivity from 0.50 to 1.00 in 0.01 steps, picks the one that makes the gaps most even, and suggests it with its matching offset.
-- Between 200 and 300 °C, an emissivity change looks almost the same as an offset: going from 0.95 to 0.90 raises the readings by about 7 °C at 300 °C and 5 °C at 200 °C. So most bangers only need the offset, and the card suggests an emissivity change only when the points clearly need one.
+- On firmware without gain, with two or three points whose gap changes by more than 3 °C, it tries every emissivity from 0.50 to 1.00 in 0.01 steps, picks the one that makes the gaps most even, and suggests it with its matching offset.
+- If even the best fit leaves the points more than a few degrees apart, the card says so. Retake the odd one out after letting the banger settle.
 
 ### By hand
 
-1. Heat the banger and let it cool. Take paired readings (DabWrong and the reference) at three points: around 300, 250 and 200 °C.
+1. Take paired readings (DabWrong and the reference) at room temperature and at two hot points, for example 200 and 260 °C, below the GY-906-DCI's 280 °C limit.
 2. **If the gap is the same at every point**, set Temperature offset to the reference minus DabWrong.
 3. **If the gap grows as it gets hotter**, change Emissivity first. Lower emissivity makes DabWrong read higher. Adjust in 0.02 steps, then fix any remaining constant gap with the offset.
+4. **For a straight-line fit across a cold and a hot point**, use Temperature gain with the offset: Surface temperature = Reading before calibration × gain + offset. With a reading at room temperature and one or more hot ones (skip any taken while Reading at sensor limit is on), the gain is the slope between them and the offset what's left, so it reads right when hot without pushing room temperature below zero. Gain 1.000 changes nothing.
 4. Repeat one session to confirm.
 
 Use Raw sensor reading to see what the sensor reports before any correction.

@@ -14,18 +14,28 @@
 #
 # On this board:
 #   Button A (the big M5 button under the screen) works like the Atom's face button:
-#     click picks a profile, double-click starts it, hold 1-3 s edits it.
+#     a click picks the next profile and makes it the target, hold 1-3 s edits it.
 #   Button B (on the right side) turns the buzzer on or off at once. The Buzzer switch in
 #     Home Assistant does the same, and the screen shows "Muted" while it's off.
+#   The power button (on the left side) turns it off when held about 4 seconds, and on
+#     with a short press. Power off in Home Assistant turns it off too.
 #   LED alerts      screen on or off
-#   LED brightness  screen brightness
-#   Battery, Battery voltage and Charging are extra entities only this board has.
+#   LED brightness  screen brightness (100% is the brightest M5Stack allows)
+#   Screen timeout  the screen goes dark after this many minutes with nothing happening
+#                   (no button, below 60 °C, no alert); any button or heat wakes it.
+#                   0 keeps it on.
+#   Flip screen     turns the screen 180°, the same as holding button B; kept after a restart.
+#   Battery, Battery voltage, Charging, Screen timeout, Flip screen and Power off are
+#   extra entities only this board has.
 # In Demo mode the line under the temperature reads "Demo  target ..." in cyan.
 
 substitutions:
   buzzer_pin: GPIO2     # the StickC Plus's own buzzer
-  trend_band: "0.3"     # °C per second: rising or falling faster than this counts as moving
   screen_rotation: "0"  # 0 with button A below the screen; 180 to turn it upside down
+  # Reading steady: the surface reading stays within this many °C (top to bottom) for
+  # this many seconds, so a calibration point can be taken
+  steady_seconds: "30"
+  steady_band: "3.0"
 
 packages:
   dabwrong: !include dabwrong.yaml
@@ -39,6 +49,7 @@ esphome:
             id: state_text
             state: "Idle"
         - script.execute: update_led
+        - script.execute: apply_rotation
     # Power up the screen and the Grove port's 5 V before the screen starts.
     # ESPHome has no AXP192 component, so the registers are set here; the values follow
     # M5Stack's own M5StickCPlus library (AXP192::begin).
@@ -80,13 +91,25 @@ i2c:
     frequency: 400kHz
 
 binary_sensor:
-  # Button A, the big button under the screen (G37)
+  # The surface reading has held within steady_band °C for steady_seconds: safe to take a
+  # calibration point. Shown as "Steady" on the screen.
+  - platform: template
+    id: reading_steady
+    name: Reading steady
+    icon: mdi:target
+    entity_category: diagnostic
+
+  # Button A, the big button under the screen (G37). A press while the screen is dark
+  # only wakes it.
   - id: !extend front_button
     pin:
       number: GPIO37
       inverted: true
+    on_press:
+      - script.execute: wake_screen
 
-  # Button B, on the right side (G39): buzzer on or off
+  # Button B, on the right side (G39): a press turns the buzzer on or off; hold it for one
+  # to five seconds to turn the screen 180°. A press while the screen is dark only wakes it.
   - platform: gpio
     id: side_button
     internal: true
@@ -94,11 +117,30 @@ binary_sensor:
       number: GPIO39
       inverted: true
     on_press:
-      - switch.toggle: sound_on
-      - lambda: |-
-          id(toast_until) = millis() + 1200;
-          if (!id(sound_on).state) id(beeper).stop();
-          else id(beeper).play("on:d=32,o=6,b=200:c");
+      - lambda: id(side_wake_press) = id(screen_asleep);
+      - script.execute: wake_screen
+    on_click:
+      - min_length: 20ms
+        max_length: 800ms
+        then:
+          - if:
+              condition:
+                lambda: return !id(side_wake_press);
+              then:
+                - switch.toggle: sound_on
+                - lambda: |-
+                    id(toast_kind) = 0;
+                    id(toast_until) = millis() + 1200;
+                    if (!id(sound_on).state) id(beeper).stop();
+                    else id(beeper).play("on:d=32,o=6,b=200:c");
+      - min_length: 1s
+        max_length: 5s
+        then:
+          - if:
+              condition:
+                lambda: return !id(side_wake_press);
+              then:
+                - script.execute: flip_screen
 
   # Shown as a small dot in the corner of the screen
   - platform: status
@@ -124,7 +166,7 @@ light:
 
 output:
   # The backlight runs off the AXP192's LDO2, not a GPIO: off, or 2.5 V (dim) to
-  # 3.0 V (full, M5Stack's own maximum for this screen) in 0.1 V steps
+  # 3.2 V (full, the top of M5Stack's own brightness range for this screen) in 0.1 V steps
   - platform: template
     id: backlight_out
     type: float
@@ -138,7 +180,7 @@ output:
             axp->write_byte(0x12, on & ~0x04);
             return;
           }
-          const int step = 7 + (int) lroundf(std::min(state, 1.0f) * 5.0f);   // 1.8 V + 0.1 V a step
+          const int step = 7 + (int) lroundf(std::min(state, 1.0f) * 7.0f);   // 1.8 V + 0.1 V a step
           axp->read_byte(0x28, &volts);
           axp->write_byte(0x28, (volts & 0x0F) | (step << 4));
           axp->write_byte(0x12, on | 0x04);
@@ -158,7 +200,7 @@ script:
           then:
             - if:
                 condition:
-                  switch.is_on: led_on
+                  lambda: return id(led_on).state && !id(screen_asleep);
                 then:
                   - light.turn_on:
                       id: backlight
@@ -166,18 +208,132 @@ script:
                 else:
                   - light.turn_off: backlight
 
+  # Light the screen again after it went dark. The press that wakes it does nothing else.
+  - id: wake_screen
+    mode: restart
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          id(last_activity) = now;
+          if (!id(screen_asleep)) return;
+          id(screen_asleep) = false;
+          id(press_ignore_until) = now + 1500;
+          id(screen).start_poller();
+      - script.execute: update_led
+
+  - id: sleep_screen
+    mode: restart
+    then:
+      - lambda: |-
+          id(screen_asleep) = true;
+          id(screen).stop_poller();
+      - script.execute: update_led
+
+  # Turn the screen 180° (button B held, or Flip screen in Home Assistant). Kept after a
+  # restart.
+  - id: flip_screen
+    mode: queued
+    then:
+      - lambda: |-
+          id(screen_flip) = !id(screen_flip);
+          id(toast_kind) = 1;
+          id(toast_until) = millis() + 1000;
+          id(last_activity) = millis();
+      - script.execute: apply_rotation
+
+  # The base rotation, plus 180° when flipped
+  - id: apply_rotation
+    mode: restart
+    then:
+      - lambda: |-
+          const int deg = (${screen_rotation} + (id(screen_flip) ? 180 : 0)) % 360;
+          const auto rot = deg == 90 ? display::DISPLAY_ROTATION_90_DEGREES
+                         : deg == 180 ? display::DISPLAY_ROTATION_180_DEGREES
+                         : deg == 270 ? display::DISPLAY_ROTATION_270_DEGREES
+                         : display::DISPLAY_ROTATION_0_DEGREES;
+          if (id(screen).get_rotation() != rot) id(screen).set_rotation(rot);
+
 globals:
-  - id: trend              # smoothed °C per second, + heating, - cooling
-    type: float
+  - id: toast_until        # millis() until which the screen shows a short message
+    type: uint32_t
     initial_value: '0'
-  - id: toast_until        # millis() until which the screen shows "SOUND ON" or "SOUND OFF"
+  - id: toast_kind         # 0: "SOUND ON" or "SOUND OFF", 1: "FLIPPED"
+    type: int
+    initial_value: '0'
+  - id: side_wake_press    # this press of button B only woke the screen
+    type: bool
+    initial_value: 'false'
+  - id: screen_flip        # turned 180° with button B; kept after a restart
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+  - id: axp192             # the power chip on the internal bus, set up at boot
+    type: i2c::I2CDevice *
+    initial_value: 'nullptr'
+  - id: screen_asleep      # the screen went dark after the Screen timeout
+    type: bool
+    initial_value: 'false'
+  - id: last_activity      # millis() of the last button press, heat or alert
     type: uint32_t
     initial_value: '0'
   - id: axp192             # the power chip on the internal bus, set up at boot
     type: i2c::I2CDevice *
     initial_value: 'nullptr'
 
+number:
+  # Full brightness to start with on this board; you can turn it down in Home Assistant
+  - id: !extend led_brightness
+    initial_value: 100
+
+  - platform: template
+    id: screen_timeout
+    name: Screen timeout
+    icon: mdi:timer-sleep-outline
+    unit_of_measurement: min
+    min_value: 0
+    max_value: 60
+    step: 1
+    initial_value: 2
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+switch:
+
+button:
+  - platform: template
+    name: Flip screen
+    icon: mdi:phone-rotate-portrait
+    entity_category: config
+    on_press:
+      - script.execute: flip_screen
+
+  # Turns the StickC off, the same as holding its power button. Press the power button
+  # to turn it on again.
+  - platform: template
+    name: Power off
+    icon: mdi:power
+    entity_category: config
+    on_press:
+      - lambda: |-
+          auto *axp = id(axp192);
+          if (axp == nullptr) return;
+          uint8_t v = 0;
+          axp->read_byte(0x32, &v);
+          axp->write_byte(0x32, v | 0x80);   // AXP192: all outputs off
+
 sensor:
+  # How fast the sensor head's own temperature is changing, over the last 30 seconds
+  - platform: template
+    id: head_rate
+    name: Sensor head warming rate
+    icon: mdi:thermometer-chevron-up
+    unit_of_measurement: "°C/min"
+    accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+
   # Two I2C buses here, so name the sensor's
   - id: !extend mlx_sensor
     i2c_id: bus_grove
@@ -203,13 +359,61 @@ sensor:
     update_interval: never
 
 interval:
+  # Reading steady and the sensor head's warming rate, once a second
   - interval: 1s
     then:
       - lambda: |-
-          static float last = NAN;
+          static float buf[${steady_seconds}];
+          static int count = 0, next = 0;
+          const int N = ${steady_seconds};
           const float t = id(surface_c);
-          id(trend) = dabwrong::next_trend(id(trend), t, last);
-          last = t;
+          if (std::isnan(t)) {
+            count = 0;
+          } else {
+            buf[next] = t;
+            next = (next + 1) % N;
+            if (count < N) count++;
+          }
+          bool steady = false;
+          if (count == N) {
+            float lo = buf[0], hi = buf[0];
+            for (int i = 1; i < N; i++) { lo = std::min(lo, buf[i]); hi = std::max(hi, buf[i]); }
+            steady = hi - lo <= ${steady_band};
+          }
+          if (!id(reading_steady).has_state() || id(reading_steady).state != steady)
+            id(reading_steady).publish_state(steady);
+
+          // How fast the sensor head (the MLX90614 itself, on the end of the wire) is warming
+          static float head_then = NAN;
+          static uint32_t head_then_ms = 0;
+          const float head = id(head_temp).state;
+          const uint32_t now = millis();
+          if (std::isnan(head_then)) { head_then = head; head_then_ms = now; }
+          else if (now - head_then_ms >= 30000) {
+            const float rate = (head - head_then) / ((now - head_then_ms) / 60000.0f);
+            head_then = head;
+            head_then_ms = now;
+            id(head_rate).publish_state(rate);
+          }
+
+  # Screen timeout: heat, an alert, a profile on show or demo mode keep the screen on
+  - interval: 1s
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          const bool busy = id(zone) > 0 || id(demo_mode).state
+              || (int32_t) (id(flash_until) - now) > 0 || (int32_t) (id(dunk_until) - now) > 0
+              || (int32_t) (id(edit_until) - now) > 0 || (int32_t) (id(profile_until) - now) > 0
+              || (int32_t) (id(toast_until) - now) > 0;
+          if (busy) {
+            id(last_activity) = now;
+            if (id(screen_asleep)) id(wake_screen).execute();
+            return;
+          }
+          const float minutes = id(screen_timeout).state;
+          if (id(screen_asleep) || !(minutes > 0)) return;
+          if (now - id(last_activity) > (uint32_t) (minutes * 60000.0f)) id(sleep_screen).execute();
+
 
   - interval: 30s
     then:
@@ -241,7 +445,7 @@ font:
       weight: 700
     id: font_temp
     size: 48
-    glyphs: "0123456789-°"
+    glyphs: "+0123456789-°"
 
   - file:
       type: gfonts
@@ -249,7 +453,7 @@ font:
       weight: 800
     id: font_state
     size: 14
-    glyphs: " ACDEFGHIKLMNORSTUWY"
+    glyphs: " ACDEFGHIKLMNOPRSTUWY"
 
   - file:
       type: gfonts
@@ -257,7 +461,7 @@ font:
       weight: 600
     id: font_small
     size: 14
-    glyphs: " %+-.0123456789°±BCDMSTUabcdeghiklmnoprstu"
+    glyphs: " %+-.0123456789°±BCDHMRSTUabcdefghiklmnoprstuy"
 
 display:
   - platform: mipi_spi
@@ -280,13 +484,9 @@ display:
       const Color c_black(0x12, 0x13, 0x17);
       const Color c_white(0xF4, 0xF6, 0xF8);
       const Color c_muted(0x8A, 0x90, 0x9A);
-      const Color c_track(0x2A, 0x2D, 0x35);
-      const Color c_blue(0x0A, 0x5A, 0xFF);
       const Color c_green(0x19, 0xE0, 0x5A);
       const Color c_amber(0xFF, 0x8A, 0x00);
-      const Color c_red(0xFF, 0x2A, 0x1F);
       const Color c_cyan(0x00, 0xC8, 0xFF);
-      const Color c_purple(0xB4, 0x00, 0xFF);
 
       const int W = 135, cx = 67;
       const uint32_t now = millis();
@@ -301,7 +501,11 @@ display:
 
       it.fill(c_black);
 
-      // Button B: say which way the buzzer went
+      // Button B: say which way the buzzer went, or that the screen turned
+      if ((int32_t) (id(toast_until) - now) > 0 && id(toast_kind) == 1) {
+        it.print(cx, 120, id(font_state), c_white, TextAlign::CENTER, "FLIPPED");
+        return;
+      }
       if ((int32_t) (id(toast_until) - now) > 0) {
         const bool on = id(sound_on).state;
         it.print(cx, 120, id(font_state), on ? c_white : c_amber, TextAlign::CENTER, on ? "SOUND ON" : "SOUND OFF");
@@ -329,6 +533,7 @@ display:
                   dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
         it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Tap +5");
         it.print(cx, 172, id(font_small), c_muted, TextAlign::CENTER, "Double-tap -5");
+        it.print(cx, 210, id(font_small), c_muted, TextAlign::CENTER, "Hold to finish");
         return;
       }
 
@@ -336,19 +541,13 @@ display:
       // in the profile's colour (Low green, Medium orange, High red)
       if ((int32_t) (id(profile_until) - now) > 0) {
         const int p = dabwrong::profile_to_start(id(profile_sel));
-        const bool started = (int32_t) (id(profile_started_until) - now) > 0;
         const auto rgb = dabwrong::profile_rgb(p);
         const Color accent(rgb.r, rgb.g, rgb.b);
         it.filled_rectangle(0, 0, W, 32, accent);
         it.print(cx, 16, id(font_state), c_black, TextAlign::CENTER, dabwrong::profile_label(p));
         it.printf(cx, 90, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
                   dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
-        if (started) {
-          it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Started");
-        } else {
-          it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Double-click");
-          it.print(cx, 172, id(font_small), c_muted, TextAlign::CENTER, "to start");
-        }
+        it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Target set");
         for (int i = 0; i < dabwrong::PROFILE_COUNT; i++) {
           if (i == p) it.filled_circle(cx - 16 + i * 16, 210, 5, accent);
           else it.circle(cx - 16 + i * 16, 210, 5, c_muted);
@@ -356,79 +555,75 @@ display:
         return;
       }
 
-      // Pick the words and the colour for the state (dabwrong_logic.h, tested in tests/)
-      const auto st = dabwrong::screen_state(z, t, target, tol, id(trend), ${trend_band}, ${nearly_band});
-      const char *label = st.label;
-      const bool dark_band = st.dark_band;   // white text on the blue and red bands
-      Color accent = c_muted;
-      switch (st.accent) {
-        case dabwrong::ACCENT_BLUE: accent = c_blue; break;
-        case dabwrong::ACCENT_GREEN: accent = c_green; break;
-        case dabwrong::ACCENT_AMBER: accent = c_amber; break;
-        case dabwrong::ACCENT_RED: accent = c_red; break;
-        default: break;
-      }
+      // Only "HEATING" or "COOLING" at the top, while it's warm and moving; nothing otherwise
+      const char *label = "";
+      if (have_t && z > 0 && id(trend) > ${trend_band}) label = "HEATING";
+      else if (have_t && z > 0 && id(trend) < -${trend_band}) label = "COOLING";
 
-      // Ready: the screen flashes green for a while after the alert, then stays on a green band
+      // A glass filling up: green rises from the bottom as it heats and reaches the top at
+      // the target. Hotter than that, the full glass turns orange, then red at 60 °C over.
+      // As it cools it goes back to green, then drains below the target.
+      auto mix = [](Color a, Color b, float f) {
+        f = std::min(std::max(f, 0.0f), 1.0f);
+        return Color(a.r + (int) lroundf((b.r - a.r) * f), a.g + (int) lroundf((b.g - a.g) * f),
+                     a.b + (int) lroundf((b.b - a.b) * f));
+      };
+      const Color g_fill(0x12, 0xA0, 0x40), g_warm(0xE6, 0x9A, 0x00), g_hot(0xD2, 0x1C, 0x12);
+      const float lo = ${idle_below};
+      const int H = 240;
+      float level = 0;
+      Color fill = g_fill;
+      if (have_t) {
+        level = std::min(std::max((t - lo) / std::max(target - lo, 1.0f), 0.0f), 1.0f);
+        if (t > target) {
+          const float f = (t - target) / 60.0f;
+          fill = f < 0.5f ? mix(g_fill, g_warm, f * 2.0f) : mix(g_warm, g_hot, (f - 0.5f) * 2.0f);
+        }
+      }
+      // Ready: the full glass flashes white and black for a while after the alert
       const bool flashing = z == 2 && (int32_t) (id(flash_until) - now) > 0;
-      const bool flash_on = flashing && blink;
-      Color ink = c_white;
-      if (flash_on) {
-        it.fill(c_green);
-        ink = c_black;
+      if (flashing) {
+        level = 1;
+        fill = blink ? c_white : c_black;
       }
+      it.fill(c_black);
+      const int h = (int) lroundf(level * H);
+      if (h > 0) it.filled_rectangle(0, H - h, W, h, fill);
+      // White writing, or black on a full glass in a light colour
+      const bool light = h >= H && (fill.r * 299 + fill.g * 587 + fill.b * 114) > 150000;
+      const Color ink = light ? c_black : c_white;
 
-      // State band across the top
-      if (!flash_on) it.filled_rectangle(0, 0, W, 32, accent);
-      const Color band_ink = dark_band ? c_white : c_black;
-      it.print(cx, 16, id(font_state), flash_on ? c_black : band_ink, TextAlign::CENTER, label);
-
-      // Home Assistant link: a small dot in the top right corner
-      it.filled_circle(W - 7, 6, 2, id(ha_link).state ? band_ink : c_track);
+      // State, small at the top, and the Home Assistant link dot in the corner
+      it.print(cx, 20, id(font_state), ink, TextAlign::CENTER, label);
+      if (id(ha_link).state) it.filled_circle(W - 7, 6, 2, ink);
 
       // Big live temperature
-      if (have_t) it.printf(cx, 84, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
-      else it.print(cx, 84, id(font_temp), c_muted, TextAlign::CENTER, "--");
+      // At the sensor's limit the true temperature is this or hotter: "287+"
+      if (have_t && id(at_limit)) it.printf(cx, 100, id(font_temp), ink, TextAlign::CENTER, "%.0f+", t);
+      else if (have_t) it.printf(cx, 100, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
+      else it.print(cx, 100, id(font_temp), ink, TextAlign::CENTER, "--");
 
-      // Target, or a warning when the sensor itself is too hot
+      // One line under it: a warning, the countdown, demo mode or the target
       if (head_hot) {
-        if (blink) it.print(cx, 128, id(font_small), flash_on ? c_black : c_purple, TextAlign::CENTER, "Sensor hot");
+        if (blink) it.print(cx, 150, id(font_small), ink, TextAlign::CENTER, "Sensor hot");
+      } else if (!std::isnan(id(ready_in).state)) {
+        it.printf(cx, 150, id(font_small), ink, TextAlign::CENTER, "Ready in %.0f s", id(ready_in).state);
       } else if (id(demo_mode).state) {
-        // Demo mode: say so where the target usually goes, in cyan, so fake readings never pass for real ones
-        it.printf(cx, 128, id(font_small), flash_on ? c_black : c_cyan, TextAlign::CENTER,
-                  "Demo  target %.0f°", target);
+        it.printf(cx, 150, id(font_small), ink, TextAlign::CENTER, "Demo  target %.0f°", target);
       } else {
-        it.printf(cx, 128, id(font_small), flash_on ? c_black : c_muted, TextAlign::CENTER,
-                  "Target %.0f° ±%.0f", target, tol);
-      }
-
-      // Gauge: idle point on the left, far too hot on the right, ready window in green
-      const float lo = ${idle_below};
-      const float hi = target + tol + ${hot_span};
-      const int x0 = 10, x1 = W - 10, y = 152, h = 10;
-      auto xpos = [&](float v) {
-        float f = (v - lo) / std::max(hi - lo, 1.0f);
-        f = std::min(std::max(f, 0.0f), 1.0f);
-        return x0 + (int) roundf(f * (x1 - x0));
-      };
-      it.filled_rectangle(x0, y, x1 - x0, h, flash_on ? c_black : c_track);
-      const int w0 = xpos(target - tol), w1 = xpos(target + tol);
-      it.filled_rectangle(w0, y, std::max(w1 - w0, 2), h, flash_on ? c_black : Color(0x0E, 0x5C, 0x2C));
-      if (have_t && z > 0) {
-        const int xn = xpos(t);
-        it.filled_rectangle(x0, y, std::max(xn - x0, 1), h, flash_on ? c_black : accent);
-        it.filled_rectangle(xn - 1, y - 5, 3, h + 10, ink);
+        it.printf(cx, 150, id(font_small), ink, TextAlign::CENTER, "Target %.0f°", target);
       }
 
       // Bottom line: battery on the left, "Muted" on the right while the buzzer is off
-      const Color foot = flash_on ? c_black : c_muted;
       const float bat = id(battery_level).state;
-      if (id(charging).state) it.print(10, 226, id(font_small), foot, TextAlign::CENTER_LEFT, "Charging");
+      if (id(charging).state) it.print(10, 226, id(font_small), ink, TextAlign::CENTER_LEFT, "Charging");
       else if (!std::isnan(bat)) {
-        const Color bat_ink = flash_on ? c_black : (bat < 15 ? c_red : c_muted);
-        it.rectangle(10, 220, 22, 12, bat_ink);
-        it.filled_rectangle(32, 223, 2, 6, bat_ink);
-        it.filled_rectangle(12, 222, std::max((int) roundf(bat / 100.0f * 18), 1), 8, bat_ink);
-        it.printf(38, 226, id(font_small), bat_ink, TextAlign::CENTER_LEFT, "%.0f%%", bat);
+        it.rectangle(10, 220, 22, 12, ink);
+        it.filled_rectangle(32, 223, 2, 6, ink);
+        it.filled_rectangle(12, 222, std::max((int) roundf(bat / 100.0f * 18), 1), 8, ink);
+        it.printf(38, 226, id(font_small), ink, TextAlign::CENTER_LEFT, "%.0f%%", bat);
       }
-      if (!id(sound_on).state) it.print(W - 10, 226, id(font_small), flash_on ? c_black : c_amber, TextAlign::CENTER_RIGHT, "Muted");
+      if (!id(sound_on).state) it.print(W - 10, 226, id(font_small), ink, TextAlign::CENTER_RIGHT, "Muted");
+
+      // Calibration help: "Steady" once the reading has held still
+      if (have_t && id(reading_steady).state) it.print(cx, 188, id(font_small), ink, TextAlign::CENTER, "Steady");
