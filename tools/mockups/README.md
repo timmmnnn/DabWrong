@@ -8,11 +8,13 @@ Every image on the main README is made from the files in this folder and the rea
 | `scene.py` | Shared Blender scene: materials, the Atom Matrix and its 5 × 5 LED grid, lights, camera |
 | `hero.py` | Hero, LED state, colourway and exploded renders |
 | `rig.py` | The device under a rig and quartz banger |
+| `stickc.py` | The M5StickC Plus in its printed stand under a banger, from the stand's committed print files |
 | `bloom.py` | LED glow, from a separate LED-only render pass |
 | `finalize.py` | Crops, cards, labels and the social preview |
 | `compose.py` | Phone mockup: lock screen alert and Home Assistant dashboard |
 | `diagram.py` | How it works diagram |
 | `atoms3_screens.py` | AtomS3 screen states, drawn like the display code in `firmware/dabwrong-atoms3.yaml` |
+| `stickc_screens.py` | M5StickC Plus screen states, drawn like the display code in `firmware/dabwrong-stickc-plus.yaml` |
 | `build.sh` | Runs all of the above and copies the results into `docs/images/` |
 
 ## Run it

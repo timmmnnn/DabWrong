@@ -26,6 +26,7 @@ r() { $PY "$@"; }
 r hero.py --out build/hero-light.png --mask build/hero-light_m.png --res 2000x1150 --samples $((200/S)) --state ready --theme light
 r hero.py --out build/hero-dark.png  --mask build/hero-dark_m.png  --res 2000x1150 --samples $((200/S)) --state ready --theme dark
 r rig.py  --out build/rig.png --mask build/rig_m.png --res 2000x1250 --samples $((220/S))
+r stickc.py --out build/stickc.png --res 2000x1250 --samples $((160/S)) --fonts fonts
 for s in idle heat nearly hot ready dunk; do
   r hero.py --out build/state-$s.png --mask build/state-${s}_m.png --res 720x600 --samples $((96/S)) --state $s --theme dark --cam top --nocable
 done
@@ -35,10 +36,11 @@ r hero.py --out build/colour-white.png --mask build/colour-white_m.png --res 900
 r hero.py --out build/colour-blue.png  --mask build/colour-blue_m.png  --res 900x760 --samples $((128/S)) --state nearly --cam colour --nocable --shell '#0A5AFF' --hood '#F4F6F8'
 
 # 4. Bloom, cards, labels, phone and diagram
-$PY finalize.py media heroes rig states colourways exploded social
+$PY finalize.py media heroes rig stickc states colourways exploded social
 $PY compose.py media/app.png
 $PY diagram.py media/how-it-works.png
 $PY atoms3_screens.py media/atoms3-screens.png --fonts fonts
+$PY stickc_screens.py media/stickc-screens.png --fonts fonts
 
 cp media/*.png "$OUT/"
 echo "Images written to docs/images/"

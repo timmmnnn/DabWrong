@@ -42,7 +42,7 @@
 
 Heat the banger, put the torch down and watch the grid. DabWrong reads the banger floor with a narrow infrared sensor from about 6 cm below, without touching anything. When the banger cools into your ready window, the 5 × 5 grid flashes green and your phone gets a message.
 
-It does the same core job as competitor devices for a fraction of the price, built from a US$24 sensor and an M5Stack Atom Matrix that many Home Assistant users already own.
+It does the same core job as competitor devices for a fraction of the price, built from a US$24 sensor and an M5Stack Atom Matrix that many Home Assistant users already own. An [AtomS3](#prefer-a-screen-use-an-atoms3) or an [M5StickC Plus](#got-an-m5stickc-plus) works too.
 
 <table>
   <tr>
@@ -101,7 +101,19 @@ It's the same firmware underneath, with the same device name and entities, so th
 
 ## Got an M5StickC Plus?
 
+<p align="center">
+  <img src="docs/images/stickc-stand.png" alt="An orange M5StickC Plus leaning back in a black printed stand, its screen full green at 260 degrees. Beside it a square tower holds the sensor under a blue drip hood, aimed up at the floor of a quartz banger on a glass rig" width="100%">
+</p>
+
+<p align="center"><sub>Render of the StickC stand. The stand hasn't been printed yet, and the StickC, sensor and rig are stand-ins.</sub></p>
+
 The M5StickC Plus (v1 or v1.1, the one with the AXP192 power chip) runs DabWrong from [firmware/dabwrong-stickc-plus.yaml](firmware/dabwrong-stickc-plus.yaml), and it brings three things the Atoms don't have: a bigger 1.14" screen, a buzzer built in, and a battery, so it works with no cable for a while.
+
+<p align="center">
+  <img src="docs/images/stickc-screens.png" alt="Eight StickC screens: idle at 24 degrees on black, heating at 184 with the glass two thirds green, too hot at 318 on red, cooling at 274 with Ready in 25 s, ready flashing white at 259, the Medium profile picked at 260 in orange, the dunk alarm in cyan, and a muted, steady reading at 247" width="100%">
+</p>
+
+<p align="center"><sub>Drawn from the display code in the firmware, with a target of 260 °C.</sub></p>
 
 The screen fills like a glass: green rises from the bottom as it heats and reaches the top at the target, turns orange to red if it goes hotter, and flashes white when it's ready. On top are Heating or Cooling while it's moving, the big temperature and one line for the target or the "Ready in" countdown, with the battery level and a Muted note along the bottom. The buzzer plays the ready and dunk alerts out of the box. Same device name and entities, so the dashboard and automation work as they are, plus Battery, Battery voltage and Charging for this board.
 
@@ -111,6 +123,14 @@ The screen fills like a glass: green rises from the bottom as it heats and reach
 - **Screen and power:** the screen goes dark after 2 minutes with nothing happening (Screen timeout in Home Assistant, 0 keeps it on), and any button or heat wakes it. Hold the power button on the left side for about 4 seconds, or press Power off in Home Assistant, to turn it off. A short press turns it on.
 - **Heat:** it has a LiPo battery inside and M5Stack rates it to 40 °C, so keep it well clear of the torch and the banger. It doesn't fit the printed shell; the sensor goes on its Grove cable.
 - **Not the StickC Plus2:** that model has no AXP192 and different pins, so this firmware isn't for it.
+
+**The stand.** The StickC doesn't fit the Atom shell, so it has its own [printed stand](hardware/housing/stickc-stand/). The StickC leans back in a cradle at the front, away from the heat, and a tower beside it holds the sensor under a drip hood at a fixed height and angle. A printed gauge sets the distance to the banger once, so the calibration still holds the next time you set up. It hasn't been printed yet, so check the fit notes and measure your banger height before you print.
+
+**Two-point calibration.** The StickC firmware has a Temperature gain setting as well as the offset, so the calibration page in Home Assistant can fit both from two readings, one low and one high. On the first unit, two points brought it within 3 °C of an electronic rig's set temperatures.
+
+**Past 280 °C.** The GY-906-DCI sensor stops at about 280 °C. On the first StickC build, lowering the sensor chip's gain let it read up to 318 °C. [Reading past 280 °C](docs/dci-gain-change.md) explains how, with a backup and a way back. It changes a setting the chip maker calibrates at the factory, so read the risks there first.
+
+**Tested so far:** one StickC Plus 1.1, flashed over USB and then updated over Wi-Fi, with the screen, the button taps, two-point calibration and readings past 300 °C checked on real hardware. The stand and the screen pictures above are renders.
 
 ## On your phone
 
@@ -189,7 +209,7 @@ The [build guide](docs/build-guide.md) walks through each step, from the parts l
 | **Target range** | 90 to 370 °C |
 | **Readings** | 4 per second on the device, 1 per second to Home Assistant |
 | **Expected accuracy** | a few degrees after calibration |
-| **Controller** | M5Stack Atom Matrix (ESP32, 5 × 5 RGB LEDs, one button) |
+| **Controller** | M5Stack Atom Matrix (ESP32, 5 × 5 RGB LEDs, one button), or an AtomS3 or M5StickC Plus |
 | **Housing** | 52 × 28 × 32 mm, ASA or PETG, three parts, no supports |
 | **Firmware** | ESPHome, checked with 2026.11.3 |
 | **Power** | 5 V over USB-C |
