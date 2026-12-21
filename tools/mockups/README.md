@@ -13,7 +13,7 @@ Every image on the main README is made from the files in this folder and the rea
 | `finalize.py` | Crops, cards, labels and the social preview |
 | `compose.py` | Phone mockup: lock screen alert and Home Assistant dashboard |
 | `diagram.py` | How it works diagram |
-| `atoms3_screens.py` | AtomS3 screen states, drawn like the display code in `firmware/dabwrong-atoms3.yaml` |
+| `atoms3_screens.py` | AtomS3 screen states and layouts, drawn like the display code in `firmware/dabwrong-atoms3.yaml` |
 | `stickc_screens.py` | M5StickC Plus screen states, drawn like the display code in `firmware/dabwrong-stickc-plus.yaml` |
 | `build.sh` | Runs all of the above and copies the results into `docs/images/` |
 

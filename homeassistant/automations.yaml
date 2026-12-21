@@ -1,4 +1,4 @@
-# DabWrong: phone alerts for the ready and dunk events.
+# DabWrong: phone alerts for the ready and dunk events, and when the sensor stops answering.
 # For setup from the Home Assistant UI with phones, speakers and more, use the
 # DabWrong alerts blueprint instead: see docs/home-assistant.md#alerts.
 # Replace notify.mobile_app_your_phone with your own notify action, or use a speaker announcement.
@@ -15,6 +15,9 @@ triggers:
   - trigger: event
     event_type: esphome.dab_dunk
     id: dunk
+  - trigger: event
+    event_type: esphome.dab_sensor
+    id: sensor
 conditions:
   - condition: not
     conditions:
@@ -42,8 +45,12 @@ actions:
   - action: notify.mobile_app_your_phone
     data:
       message: >-
+        {% if trigger.id == 'sensor' %}
+        DabWrong's sensor isn't answering. Check the cable, or turn the device off and on.
+        {% else %}
         {{ ('Banger ready. ' ~ setting ~ ', reading') if trigger.id == 'ready' else 'Time to clean the banger at' }}
         {{ trigger.event.data.temperature }} °C{{ ' (demo)' if trigger.event.data.demo == 'true' else '' }}
+        {% endif %}
       data:
         # Android: one notification per kind of alert, replaced by the next, shown at once
         tag: "dabwrong_{{ trigger.id }}"
