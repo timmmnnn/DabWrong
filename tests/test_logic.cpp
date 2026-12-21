@@ -959,3 +959,156 @@ TEST(hold_still_arms_the_dunk_alarm) {
   CHECK_EQ(d.alerts, 0);
   CHECK(!d.mem.session_hot);   // it armed, then fired and disarmed below 120 °C
 }
+
+// ---------- Heat soak coach ----------
+namespace {
+
+// Target 290, window ±5, soak line 40 over (330), 10 s soak, the firmware's idle point,
+// trend band and ceiling
+SoakSettings soak_defaults(uint32_t soak_ms = 10000, float margin = 40) {
+  return SoakSettings{290.0f, 5.0f, margin, soak_ms, 60.0f, 0.3f, 360.0f};
+}
+
+// Feeds one reading a second with the firmware's smoothed trend, counting stop cues.
+struct Soaker {
+  SoakSettings s;
+  SoakMemory m;
+  float trend = 0, last = NAN;
+  int cues = 0;
+  std::vector<int> phases;  // every phase it moved into, in order
+
+  explicit Soaker(SoakSettings settings) : s(settings) {}
+
+  void read(float t, bool at_limit = false) {
+    trend = next_trend(trend, t, last);
+    last = t;
+    const auto out = soak_step(m, t, trend, at_limit, s);
+    if (out.stop_cue) cues++;
+    if (out.changed) phases.push_back(m.phase);
+  }
+  void ramp(float from, float to, float per_s) {
+    const float step = from <= to ? per_s : -per_s;
+    for (float t = from; from <= to ? t <= to : t >= to; t += step) read(t);
+  }
+  void hold(float t, int seconds, bool at_limit = false) {
+    for (int i = 0; i < seconds; i++) read(t, at_limit);
+  }
+};
+
+}  // namespace
+
+TEST(soak_cue_after_soak_time_over_the_line) {
+  Soaker d(soak_defaults());
+  d.ramp(25, 345, 15);          // torch on: about 20 s to 345
+  CHECK_EQ(d.m.phase, SOAK_SOAKING);
+  CHECK_EQ(d.cues, 0);
+  d.hold(345, 8);
+  CHECK_EQ(d.cues, 0);           // not 10 s over the line yet
+  d.hold(345, 3);
+  CHECK_EQ(d.cues, 1);
+  CHECK_EQ(d.m.phase, SOAK_STOP);
+  d.hold(345, 5);                // still torching: the cue stays, but sounds once
+  CHECK_EQ(d.cues, 1);
+  CHECK_EQ(d.m.phase, SOAK_STOP);
+  d.ramp(345, 300, 3);           // torch off: cooling hands over to the countdown
+  CHECK_EQ(d.m.phase, SOAK_DONE);
+  CHECK_EQ(d.cues, 1);
+}
+
+TEST(soak_ignores_a_stray_reading) {
+  // The torch's flame in view can throw one reading far over the line
+  Soaker d(soak_defaults(2000));
+  d.ramp(25, 310, 15);
+  for (int i = 0; i < 6; i++) {
+    d.read(i % 2 ? 380 : 310);   // every other second over the line, never two in a row
+  }
+  CHECK_EQ(d.m.soaked_ms, 0u);
+  CHECK_EQ(d.cues, 0);
+}
+
+TEST(soak_short_when_the_torch_comes_off_early) {
+  Soaker d(soak_defaults());
+  d.ramp(25, 340, 15);
+  d.hold(340, 4);
+  d.ramp(338, 310, 4);           // cooling from over the window, soak not done
+  CHECK_EQ(d.m.phase, SOAK_SHORT);
+  CHECK_EQ(d.cues, 0);
+  const uint32_t so_far = d.m.soaked_ms;
+  CHECK(so_far > 0);
+  d.ramp(315, 345, 8);           // torch back on: the time already soaked still counts
+  CHECK_EQ(d.m.phase, SOAK_SOAKING);
+  d.hold(345, 10);
+  CHECK_EQ(d.cues, 1);
+}
+
+TEST(soak_no_short_without_reaching_the_line) {
+  // Heating to just over the window and letting it cool isn't a short soak
+  Soaker d(soak_defaults());
+  d.ramp(25, 315, 15);
+  d.ramp(314, 296, 3);
+  CHECK(d.m.phase != SOAK_SHORT);
+  CHECK_EQ(d.cues, 0);
+}
+
+TEST(soak_next_heat_up_starts_afresh) {
+  Soaker d(soak_defaults());
+  d.ramp(25, 345, 15);
+  d.hold(345, 12);
+  d.ramp(345, 270, 3);           // cooled through the window and below it
+  d.hold(270, 4);
+  CHECK_EQ(d.m.phase, SOAK_IDLE);
+  CHECK_EQ(d.m.soaked_ms, 0u);
+  d.ramp(270, 345, 10);          // the next dab: torch on again
+  d.hold(345, 5);
+  CHECK_EQ(d.m.phase, SOAK_SOAKING);
+  CHECK_EQ(d.cues, 1);
+  d.hold(345, 6);
+  CHECK_EQ(d.cues, 2);
+}
+
+TEST(soak_cue_gives_way_after_a_while) {
+  // A reading stuck at the sensor's limit never shows it cooling; the cue still ends
+  Soaker d(soak_defaults());
+  d.ramp(25, 355, 15);
+  d.hold(360, 12, true);
+  CHECK_EQ(d.m.phase, SOAK_STOP);
+  d.hold(360, 31, true);
+  CHECK_EQ(d.m.phase, SOAK_DONE);
+  CHECK_EQ(d.cues, 1);
+}
+
+TEST(soak_line_stays_under_the_ceiling) {
+  // Target 340 + 40 would be 380, over what the sensor can read: the line is the ceiling,
+  // and a reading stuck at the limit counts as over it
+  SoakSettings s = soak_defaults(3000);
+  s.target = 340;
+  CHECK_NEAR(soak_line(s.target, s.margin, s.ceiling), 360.0f, 0.01f);
+  Soaker d(s);
+  d.ramp(25, 355, 15);
+  d.hold(358, 5, true);
+  CHECK_EQ(d.cues, 1);
+}
+
+TEST(soak_time_zero_cues_at_the_line) {
+  Soaker d(soak_defaults(0));
+  d.ramp(25, 320, 15);
+  CHECK_EQ(d.cues, 0);
+  d.read(331);
+  CHECK_EQ(d.cues, 1);
+}
+
+TEST(soak_missing_reading_changes_nothing) {
+  Soaker d(soak_defaults());
+  d.ramp(25, 345, 15);
+  const SoakMemory before = d.m;
+  const auto out = soak_step(d.m, NAN, d.trend, false, d.s);
+  CHECK(!out.changed && !out.stop_cue);
+  CHECK_EQ(d.m.phase, before.phase);
+  CHECK_EQ(d.m.soaked_ms, before.soaked_ms);
+}
+
+TEST(soak_names) {
+  CHECK_EQ(std::string(soak_name(SOAK_IDLE)), std::string("Idle"));
+  CHECK_EQ(std::string(soak_name(SOAK_STOP)), std::string("Stop torch"));
+  CHECK_EQ(std::string(soak_name(SOAK_SHORT)), std::string("Short soak"));
+}

@@ -20,6 +20,9 @@ substitutions:
   # this many seconds, so a calibration point can be taken
   steady_seconds: "30"
   steady_band: "3.0"
+  # Heat soak coach: the soak line (target + Soak above target) never goes above this, so a
+  # sensor near its limit (about 370 °C on a DCI board with its gain lowered) can still reach it
+  soak_ceiling: "360"
 
 esphome:
   name: ${name}
@@ -112,6 +115,12 @@ light:
               // Dunk alarm: whole grid flashes cyan
               if ((int32_t) (id(dunk_until) - now) > 0) {
                 if (((now / 250) % 2) == 0) it.all() = Color(0, 200, 255);
+                return;
+              }
+
+              // Heat soak coach: soaked long enough, the whole grid flashes purple until it cools
+              if (id(soak_phase) == dabwrong::SOAK_STOP) {
+                if (((now / 250) % 2) == 0) it.all() = Color(180, 0, 255);
                 return;
               }
 
@@ -255,6 +264,12 @@ globals:
   - id: demo_phase_ms      # demo mode: millis() when the current phase started
     type: uint32_t
     initial_value: '0'
+  - id: soak_phase         # heat soak coach: dabwrong::SoakPhase (3 = stop the torch)
+    type: int
+    initial_value: '0'
+  - id: soak_secs          # heat soak coach: seconds over the soak line in this heat-up
+    type: int
+    initial_value: '0'
 
 # ---------- Settings exposed to Home Assistant ----------
 number:
@@ -300,6 +315,37 @@ number:
     max_value: 15
     step: 1
     initial_value: 3
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+  # Heat soak coach: torch the banger past the target to the soak line (the target plus
+  # this), keep it there for Soak time, and the device says to stop the torch. Then it
+  # cools evenly to the target and the ready countdown takes over. See docs/usage.md.
+  - platform: template
+    id: soak_margin
+    name: Soak above target
+    icon: mdi:fire-circle
+    unit_of_measurement: "°C"
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 40
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+  - platform: template
+    id: soak_time
+    name: Soak time
+    icon: mdi:timer-cog-outline
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 60
+    step: 1
+    initial_value: 10
     restore_value: true
     optimistic: true
     mode: box
@@ -486,6 +532,14 @@ switch:
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
 
+  # Heat soak coach: say when to stop the torch (see Soak above target and Soak time)
+  - platform: template
+    id: soak_on
+    name: Heat soak coach
+    icon: mdi:fire-alert
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
   # Demo mode: simulated heat-up, hold and cool-down in place of the sensor, to try the
   # LEDs, alerts and dashboard before the sensor is fitted. See docs/usage.md.
   - platform: template
@@ -591,6 +645,16 @@ sensor:
     id: ready_in
     name: Ready in
     icon: mdi:timer-sand
+    unit_of_measurement: s
+    device_class: duration
+    accuracy_decimals: 0
+    update_interval: never
+
+  # Heat soak coach: seconds over the soak line in this heat-up (or the last one)
+  - platform: template
+    id: soak_seconds
+    name: Time over soak line
+    icon: mdi:timer-fire
     unit_of_measurement: s
     device_class: duration
     accuracy_decimals: 0
@@ -708,6 +772,13 @@ text_sensor:
     id: state_text
     name: State
     icon: mdi:list-status
+    update_interval: never
+
+  # Heat soak coach: Idle, Heating, Soaking, Stop torch, Soaked or Short soak
+  - platform: template
+    id: soak_text
+    name: Heat soak
+    icon: mdi:fire
     update_interval: never
 
 # ---------- Logic ----------
@@ -950,6 +1021,28 @@ script:
                   - rtttl.stop:
             - rtttl.play: "dunk:d=8,o=5,b=140:g,p,g,p,g"
 
+  # Heat soak coach: soaked long enough, stop the torch. The screen or grid shows it
+  # until the banger starts to cool.
+  - id: soak_alert
+    mode: restart
+    then:
+      - homeassistant.event:
+          event: esphome.dab_soaked
+          data:
+            temperature: !lambda 'return to_string((int) id(surface_c));'
+            seconds: !lambda 'return to_string(id(soak_secs));'
+            demo: !lambda 'return id(demo_mode).state ? "true" : "false";'
+      - if:
+          condition:
+            switch.is_on: sound_on
+          then:
+            - if:
+                condition:
+                  rtttl.is_playing:
+                then:
+                  - rtttl.stop:
+            - rtttl.play: "stop:d=8,o=6,b=180:e,p,e,p,4e"
+
 # ---------- Demo mode ----------
 # Feeds a simulated banger into the same path as the sensor, 4 times a second, so the
 # state, LED grid, alerts, dunk alarm and Home Assistant all behave as in real use.
@@ -1014,6 +1107,29 @@ interval:
             id(ready_in).publish_state(shown);
           }
 
+          // Heat soak coach (dabwrong::soak_step, tested in tests/)
+          static dabwrong::SoakMemory soak;
+          bool cue = false;
+          if (id(soak_on).state) {
+            const dabwrong::SoakSettings ss{
+                id(target_temp).state, id(tolerance).state, id(soak_margin).state,
+                (uint32_t) (id(soak_time).state * 1000.0f), ${idle_below}, ${trend_band}, ${soak_ceiling},
+            };
+            cue = dabwrong::soak_step(soak, t, id(trend), id(at_limit), ss).stop_cue;
+          } else {
+            soak = dabwrong::SoakMemory{};
+          }
+          id(soak_phase) = soak.phase;
+          id(soak_secs) = (int) (soak.soaked_ms / 1000);
+          const char *name = dabwrong::soak_name(soak.phase);
+          if (!id(soak_text).has_state() || id(soak_text).state != name) id(soak_text).publish_state(name);
+          if (!id(soak_seconds).has_state() || id(soak_seconds).state != id(soak_secs))
+            id(soak_seconds).publish_state(id(soak_secs));
+          if (cue) {
+            ESP_LOGI("soak", "Soaked %d s over the soak line: stop the torch", id(soak_secs));
+            id(soak_alert).execute();
+          }
+
   - interval: 250ms
     then:
       - if:
@@ -1023,6 +1139,17 @@ interval:
             - lambda: |-
                 // The simulated curve is in dabwrong_logic.h (tested in tests/)
                 dabwrong::Demo d{id(demo_t), id(demo_phase), id(demo_phase_ms)};
+                // With the heat soak coach on, the torch stays on at the peak until the stop
+                // cue (up to 30 s more), as you would
+                static bool at_peak = false;
+                static uint32_t peak_since = 0;
+                if (d.phase != dabwrong::DEMO_PEAK) {
+                  at_peak = false;
+                } else {
+                  if (!at_peak) { at_peak = true; peak_since = millis(); }
+                  if (id(soak_on).state && id(soak_phase) <= dabwrong::SOAK_SOAKING && millis() - peak_since < 30000)
+                    d.phase_ms = millis() - std::min<uint32_t>(millis() - d.phase_ms, 3000);
+                }
                 dabwrong::demo_step(d, millis(), 0.25f, ${demo_room}, id(target_temp).state, id(tolerance).state,
                                     ${demo_overshoot});
                 id(demo_t) = d.t;

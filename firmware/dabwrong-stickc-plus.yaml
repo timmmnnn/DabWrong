@@ -780,6 +780,7 @@ display:
       const Color c_green(0x19, 0xE0, 0x5A);
       const Color c_amber(0xFF, 0x8A, 0x00);
       const Color c_cyan(0x00, 0xC8, 0xFF);
+      const Color c_purple(0xB4, 0x00, 0xFF);   // the heat soak coach's stop-torch cue
 
       const int W = 135, cx = 67;
       const uint32_t now = millis();
@@ -812,6 +813,20 @@ display:
         it.fill(bg);
         it.print(cx, 70, id(font_state), fg, TextAlign::CENTER, "DUNK TIME");
         if (have_t) it.printf(cx, 130, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        return;
+      }
+
+      // Heat soak coach: soaked long enough, so the whole screen flashes purple until it
+      // starts to cool, with the reading and how long it soaked
+      if (id(soak_phase) == dabwrong::SOAK_STOP) {
+        const Color bg = blink ? c_purple : c_black;
+        const Color fg = blink ? c_white : c_purple;
+        it.fill(bg);
+        it.print(cx, 56, id(font_state), fg, TextAlign::CENTER, "STOP");
+        it.print(cx, 80, id(font_state), fg, TextAlign::CENTER, "TORCH");
+        if (have_t && id(at_limit)) it.printf(cx, 136, id(font_temp), fg, TextAlign::CENTER, "%.0f+", t);
+        else if (have_t) it.printf(cx, 136, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        it.printf(cx, 196, id(font_small), fg, TextAlign::CENTER, "Soaked %d s", id(soak_secs));
         return;
       }
 
@@ -864,6 +879,7 @@ display:
       const char *label = "";
       if (have_t && z > 0 && id(trend) > ${trend_band}) label = "HEATING";
       else if (have_t && z > 0 && id(trend) < -${trend_band}) label = "COOLING";
+      if (have_t && id(soak_phase) == dabwrong::SOAK_SOAKING) label = "SOAKING";
       if ((int32_t) (id(layout_name_until) - now) > 0) {
         static const char *const names[] = {"GLASS", "GLASS", "RING", "RING", "GRAPH"};
         label = names[layout];
@@ -900,6 +916,10 @@ display:
       auto target_line = [&](int y, Color col) {
         if (head_hot) {
           if (blink) it.print(cx, y, id(font_small), col, TextAlign::CENTER, "Sensor hot");
+        } else if (id(soak_phase) == dabwrong::SOAK_SOAKING) {
+          // Heat soak coach: how long it has soaked so far
+          it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Soak %d of %.0f s", id(soak_secs),
+                    id(soak_time).state);
         } else if (!std::isnan(id(ready_in).state)) {
           it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Ready in %.0f s", id(ready_in).state);
         } else if (id(demo_mode).state) {
