@@ -819,23 +819,26 @@ TEST(countdown_to_ready_only_while_cooling_above_the_window) {
 }
 
 TEST(a_stuck_hot_reading_counts_as_the_sensor_limit) {
-  LimitTrack s;
+  float last = NAN;
+  int still = 0;
   // A banger heating up: never the limit
-  for (float t = 150; t < 279; t += 3) CHECK(!track_sensor_limit(s, t));
+  for (float t = 150; t < 279; t += 3) CHECK(!track_sensor_limit(last, still, t));
   // Stuck at 280.2: the limit after a second's worth of readings
-  CHECK(!track_sensor_limit(s, 280.2f));
-  for (int i = 1; i < LIMIT_STILL_READS; i++) CHECK(!track_sensor_limit(s, 280.2f));
-  CHECK(track_sensor_limit(s, 280.2f));
-  CHECK(track_sensor_limit(s, 280.21f));
+  CHECK(!track_sensor_limit(last, still, 280.2f));
+  for (int i = 1; i < LIMIT_STILL_READS; i++) CHECK(!track_sensor_limit(last, still, 280.2f));
+  CHECK(track_sensor_limit(last, still, 280.2f));
+  CHECK(track_sensor_limit(last, still, 280.21f));
   // Cooling again: no longer the limit at once
-  CHECK(!track_sensor_limit(s, 276.0f));
+  CHECK(!track_sensor_limit(last, still, 276.0f));
   // A hot reading that wobbles a little never counts
-  LimitTrack w;
-  for (int i = 0; i < 40; i++) CHECK(!track_sensor_limit(w, 300.0f + ((i % 2) ? 0.3f : -0.3f)));
+  float wl = NAN;
+  int ws = 0;
+  for (int i = 0; i < 40; i++) CHECK(!track_sensor_limit(wl, ws, 300.0f + ((i % 2) ? 0.3f : -0.3f)));
   // Still but cool, or no reading: never the limit
-  LimitTrack c;
-  for (int i = 0; i < 20; i++) CHECK(!track_sensor_limit(c, 25.0f));
-  CHECK(!track_sensor_limit(c, NAN));
+  float cl = NAN;
+  int cs = 0;
+  for (int i = 0; i < 20; i++) CHECK(!track_sensor_limit(cl, cs, 25.0f));
+  CHECK(!track_sensor_limit(cl, cs, NAN));
 }
 
 TEST(edit_mode_shows_the_temperature_over_and_over) {

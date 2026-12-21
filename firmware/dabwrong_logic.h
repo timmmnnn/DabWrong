@@ -146,25 +146,21 @@ inline constexpr float LIMIT_FLOOR_C = 200;    // only hotter readings can be th
 inline constexpr float LIMIT_STILL_C = 0.05f;  // the sensor's resolution is 0.02 °C
 inline constexpr int LIMIT_STILL_READS = 4;    // 1 second at 4 readings a second
 
-struct LimitTrack {
-  float last = NAN;
-  int still = 0;
-};
-
-// Feed it each raw reading; true while the sensor is stuck at its limit.
-inline bool track_sensor_limit(LimitTrack &s, float raw) {
+// Feed it each raw reading, with the last reading and the count of still readings kept
+// between calls (two globals in the firmware); true while the sensor is stuck at its limit.
+inline bool track_sensor_limit(float &last, int &still, float raw) {
   if (std::isnan(raw) || raw < LIMIT_FLOOR_C) {
-    s.last = raw;
-    s.still = 0;
+    last = raw;
+    still = 0;
     return false;
   }
-  if (!std::isnan(s.last) && fabsf(raw - s.last) <= LIMIT_STILL_C) {
-    if (s.still < LIMIT_STILL_READS) s.still++;
+  if (!std::isnan(last) && fabsf(raw - last) <= LIMIT_STILL_C) {
+    if (still < LIMIT_STILL_READS) still++;
   } else {
-    s.still = 0;
+    still = 0;
   }
-  s.last = raw;
-  return s.still >= LIMIT_STILL_READS;
+  last = raw;
+  return still >= LIMIT_STILL_READS;
 }
 
 // ---------- Demo mode ----------

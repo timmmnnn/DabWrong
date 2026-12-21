@@ -229,8 +229,12 @@ globals:
   - id: press_ignore_until # millis() until which button presses do nothing (a board whose
     type: uint32_t         # screen sleeps sets it, so the press that wakes it does only that)
     initial_value: '0'
-  - id: limit_track        # the last raw readings, to spot the sensor stuck at its limit
-    type: dabwrong::LimitTrack
+  - id: limit_last         # the last raw reading and how many in a row it held still,
+    type: float            # to spot the sensor stuck at its limit
+    initial_value: 'NAN'
+  - id: limit_still
+    type: int
+    initial_value: '0'
   - id: at_limit           # the sensor is stuck at its limit: it's this hot or hotter
     type: bool
     initial_value: 'false'
@@ -495,7 +499,7 @@ sensor:
                     // Emissivity number can be changed live without EEPROM writes.
                     float t = dabwrong::correct_emissivity(x, id(emissivity).state, id(head_temp).state);
                     id(raw_reading).publish_state(x);
-                    id(at_limit) = dabwrong::track_sensor_limit(id(limit_track), x);
+                    id(at_limit) = dabwrong::track_sensor_limit(id(limit_last), id(limit_still), x);
                     t += id(temp_offset).state;   // final trim from calibration
                     id(surface_c) = t;
                     id(surface_temp).publish_state(t);
