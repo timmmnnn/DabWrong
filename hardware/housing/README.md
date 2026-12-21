@@ -14,6 +14,8 @@ Pictures are in `renders/`: two assembled views, an exploded view, a cross-secti
 
 The first draft (desk base with a separate sensor pod) is kept in `old-desk-base/` for reference.
 
+Building with an M5StickC Plus? Its desk stand, which holds the sensor at a fixed height and angle under the banger, is in [`stickc-stand/`](stickc-stand/).
+
 ## How it fits together
 
 - **Atom Matrix:** presses into a 24.4 mm pocket in the top and rests on a 2.5 mm ledge. It stands 3.8 mm proud, so the LED grid is visible and the button (under the grid) is easy to press. Four small crush ribs on the long walls hold it. Shave them with a knife if it's too tight. The middle of the ledge is open, so you can push the Atom out from below with the lid off.

@@ -10,6 +10,8 @@ Three parts, no supports, under 20 g of filament. The housing hasn't been printe
 
 The STLs are already in print orientation. Load them and don't rotate them.
 
+This guide covers the Atom Matrix shell. For the M5StickC Plus build, print the [StickC stand](../hardware/housing/stickc-stand/) instead: a stand, a cap and an aim gauge, with the same materials and settings as below. Its README lists what to measure first, starting with the height of your banger above the desk.
+
 ## 1. Measure before you print
 
 The model uses numbers from listings, not from your parts. Measure these with calipers first:
