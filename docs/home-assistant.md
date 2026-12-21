@@ -10,6 +10,9 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | Ready window (plus or minus) | 2 to 30 °C | 8 °C | how close counts as ready |
 | Hold at target before ready | 0 to 15 s | 3 s | how long the reading has to stay in the ready window before it counts as Ready and the alert sounds, so a quick pass through doesn't count; 0 counts it at once |
 | Alert when | Cooling down, Heating up, Both | Cooling down | which direction triggers the ready alert |
+| Heat soak coach | on or off | on | says when to stop the torch once the banger has soaked long enough; see [usage](usage.md#heat-soak-coach) |
+| Soak above target | 0 to 100 °C | 40 °C | the soak line: how far past the target the banger has to be heated (never above 360 °C) |
+| Soak time | 0 to 60 s | 10 s | how long it has to stay over the soak line before the stop-torch cue; 0 cues as soon as it gets there |
 | Emissivity | 0.50 to 1.00 | 0.95 | surface correction for quartz; see calibration |
 | Temperature offset | −40 to 40 °C | 0 | added to every reading; see calibration |
 | Dunk alarm | on or off | off | alarm when the banger cools to cleaning temperature |
@@ -28,6 +31,8 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | Surface temperature | corrected banger temperature, once a second |
 | State | Idle, Below target, Ready or Too hot |
 | At target | on while Ready: inside the ready window, after the hold |
+| Heat soak | Idle, Heating, Soaking, Stop torch, Soaked or Short soak (cooled before the soak time was up) |
+| Time over soak line | seconds over the soak line in this heat-up, or the last one |
 | Sensor head too hot | on when the sensor body passes 70 °C |
 | Raw sensor reading | the uncorrected reading, for calibration (diagnostic) |
 
@@ -37,6 +42,7 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | --- | --- | --- |
 | `esphome.dab_ready` | the banger reaches the ready window in the chosen direction | `temperature`, `demo` |
 | `esphome.dab_dunk` | the banger cools to the dunk temperature after a session, once | `temperature`, `demo` |
+| `esphome.dab_soaked` | the heat soak coach's stop-torch cue, once per heat-up | `temperature`, `seconds` (time over the soak line), `demo` |
 | `esphome.dab_profile` | a profile is picked, on the device or with Profile in Home Assistant, and sets the target | `profile` (Low, Medium or High), `target` |
 
 `demo` is `"true"` when the event came from [demo mode](usage.md#demo-mode), otherwise `"false"`. Add a condition on it to keep demo runs out of an automation.
@@ -111,8 +117,9 @@ If you'd rather not use a blueprint, [homeassistant/automations.yaml](../homeass
 
 [homeassistant/dashboard.yaml](../homeassistant/dashboard.yaml) is a full DabWrong dashboard built from Home Assistant's own cards, so nothing needs installing. It works with every board. The main page is laid out in the order you use it:
 
-- **Now:** gauge, a green banner while it's ready, a Ready in countdown while it cools after a heat soak (newer firmware), state and target. A note shows while the device is offline, and a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI at its usual gain; the card works out the figure from your settings).
+- **Now:** gauge, a purple Soaked, stop the torch banner while the heat soak coach says so (newer firmware), a green banner while it's ready, a Ready in countdown while it cools after a heat soak (newer firmware), state and target. A note shows while the device is offline, and a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI at its usual gain; the card works out the figure from your settings).
 - **Target and profiles:** the target, the profile the device's button has picked (newer firmware; picking one here sets the target too), and the Low, Medium and High temperatures the device's button picks, with a note when the target is close to what the sensor can read. That note shows above 275 °C; raise its `above` to about 360 if you've lowered the sensor chip's gain.
+- **Heat soak:** what the [heat soak coach](usage.md#heat-soak-coach) is doing, the seconds over the soak line, the soak line in °C for your target, and the coach's switch, Soak above target and Soak time (newer firmware; hidden without it).
 - **Alerts:** alert direction, ready window, buzzer, test alert and dunk alarm.
 - **Device:** a Calibrate button, the sensor chip's own temperature and how fast it's warming (newer firmware), then battery and charging (StickC Plus), brightness, the LEDs or screen, screen timeout, screen layout, flip screen and power off (StickC Plus), and demo mode.
 - **Last hour:** the temperature against the target.

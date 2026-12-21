@@ -684,4 +684,121 @@ inline ScreenState screen_state(int zone, float t, float target, float tol, floa
   return {rising ? "TOO HOT" : "COOLING", ACCENT_RED, true};
 }
 
+// ---------- Heat soak coach ----------
+// Heating a quartz banger well past the target and holding it there (the heat soak) warms
+// the whole piece, not just the surface the sensor sees, so it then cools slowly and
+// evenly to the target. The coach counts how long the reading has been over the soak
+// line (the target plus Soak above target) during one heat-up, and once that reaches
+// Soak time it says to stop the torch. The ready countdown then takes over as it cools.
+// It steps once a second with the smoothed trend (next_trend).
+enum SoakPhase : int {
+  SOAK_IDLE = 0,     // cold, cooling off after a heat-up, or the coach is off
+  SOAK_HEATING = 1,  // heating up, not over the soak line yet
+  SOAK_SOAKING = 2,  // over the soak line, counting the soak time
+  SOAK_STOP = 3,     // soaked long enough: stop the torch (the cue)
+  SOAK_DONE = 4,     // torch off after the cue: cooling to the target
+  SOAK_SHORT = 5,    // it reached the soak line, then cooled before the soak time was up
+};
+
+inline const char *soak_name(int phase) {
+  switch (phase) {
+    case SOAK_HEATING: return "Heating";
+    case SOAK_SOAKING: return "Soaking";
+    case SOAK_STOP: return "Stop torch";
+    case SOAK_DONE: return "Soaked";
+    case SOAK_SHORT: return "Short soak";
+    default: return "Idle";
+  }
+}
+
+struct SoakSettings {
+  float target;      // Target temperature
+  float tolerance;   // Ready window (plus or minus)
+  float margin;      // Soak above target: the soak line is this far over the target
+  uint32_t soak_ms;  // Soak time: time over the soak line before the cue (0 = as soon as it gets there)
+  float idle_below;  // idle point: colder than this, the next heat-up starts afresh
+  float trend_band;  // °C per second: moving faster than this counts as heating or cooling
+  float ceiling;     // the soak line never goes above this, so a sensor near its limit can still reach it
+};
+
+struct SoakMemory {
+  int phase = SOAK_IDLE;
+  uint32_t soaked_ms = 0;  // time over the soak line in this heat-up
+  bool last_over = false;  // the last step was over the line too
+  bool reached = false;    // it got over the line at least once in this heat-up
+  uint32_t stop_ms = 0;    // time showing the stop-torch cue
+  uint32_t low_ms = 0;     // time below the ready window since the cue or since it started cooling
+};
+
+struct SoakOutcome {
+  bool changed = false;   // the phase changed: publish soak_name(mem.phase)
+  bool stop_cue = false;  // soaked long enough: sound and show the stop-torch cue
+};
+
+inline constexpr uint32_t SOAK_STOP_MAX_MS = 30000;  // the cue gives way after this even if it hasn't seen it cool
+inline constexpr uint32_t SOAK_RESET_MS = 3000;      // this long below the ready window ends the heat-up
+
+inline float soak_line(float target, float margin, float ceiling) { return std::min(target + margin, ceiling); }
+
+// One step of dt_ms (a second in the firmware). at_limit: the sensor is stuck at its
+// limit, so the banger is at least that hot. A second only counts towards the soak time
+// when this step and the last were both over the line, so one stray reading (the torch's
+// flame in view, say) doesn't. A reading that isn't a number changes nothing.
+inline SoakOutcome soak_step(SoakMemory &m, float t, float trend, bool at_limit, const SoakSettings &s,
+                             uint32_t dt_ms = 1000) {
+  SoakOutcome out;
+  if (std::isnan(t)) return out;
+  const int prev = m.phase;
+  auto restart = [&](int phase) {
+    m.phase = phase;
+    m.soaked_ms = 0;
+    m.last_over = false;
+    m.reached = false;
+    m.stop_ms = 0;
+    m.low_ms = 0;
+  };
+
+  if (t < s.idle_below) {
+    restart(SOAK_IDLE);
+  } else {
+    const bool over = at_limit || t >= soak_line(s.target, s.margin, s.ceiling);
+    const bool cooling = !std::isnan(trend) && trend < -s.trend_band;
+    const bool heating = !std::isnan(trend) && trend > s.trend_band;
+    const bool above_window = t > s.target + s.tolerance;
+    if (m.phase == SOAK_IDLE && heating) m.phase = SOAK_HEATING;   // a heat-up starts
+
+    if (m.phase == SOAK_HEATING || m.phase == SOAK_SOAKING || m.phase == SOAK_SHORT) {
+      if (over && m.last_over) m.soaked_ms += dt_ms;
+      m.last_over = over;
+      if (over) m.reached = true;
+      if (over && m.soaked_ms >= s.soak_ms) {
+        m.phase = SOAK_STOP;
+        m.stop_ms = 0;
+        out.stop_cue = true;
+      } else if (over) {
+        m.phase = SOAK_SOAKING;
+      } else if (cooling && above_window && m.reached) {
+        m.phase = SOAK_SHORT;   // the torch came off early
+      } else if (m.phase == SOAK_SHORT && heating) {
+        m.phase = SOAK_HEATING; // torch back on to finish the soak
+      } else if (m.phase == SOAK_SOAKING) {
+        m.phase = SOAK_HEATING; // dipped under the line without cooling off
+      }
+    } else if (m.phase == SOAK_STOP) {
+      m.stop_ms += dt_ms;
+      if (cooling || m.stop_ms >= SOAK_STOP_MAX_MS) m.phase = SOAK_DONE;
+    }
+
+    // Once the cue has come (or it cooled early), the heat-up ends when it has been
+    // below the ready window for a few seconds, and the next one starts afresh
+    if (m.phase >= SOAK_STOP || prev >= SOAK_STOP) {
+      if (t < s.target - s.tolerance) m.low_ms += dt_ms;
+      else m.low_ms = 0;
+      if (m.low_ms >= SOAK_RESET_MS) restart(SOAK_IDLE);
+    }
+  }
+  out.changed = m.phase != prev;
+  return out;
+}
+
 }  // namespace dabwrong
