@@ -27,6 +27,18 @@
 #   Flip screen     turns the screen 180°, the same as holding button B; kept after a restart.
 #   Battery, Battery voltage, Charging, Screen timeout, Flip screen and Power off are
 #   extra entities only this board has.
+# Battery life (see docs/stickc-battery.md), settings only this board has:
+#   USB current, Battery current   what it draws, averaged over 10 s (diagnostic)
+#   Wi-Fi power saving             Light (ESPHome's default) or High
+#   Slow CPU while screen is off   80 MHz instead of 240 MHz while the screen is dark
+#   Sleep screen panel when off    puts the screen's controller to sleep, not just the light
+#   Slower readings while screen is off   once a second instead of four times
+#   Dim screen after               seconds with nothing happening before the screen dims (0 = never)
+#   Power off when idle            minutes with the screen dark, on battery, before it turns
+#                                  itself off (0 = never)
+#   Wake screen                    lights the screen from Home Assistant
+# The slower CPU, slower readings and panel sleep start on, and the screen dims after
+# 30 s; Wi-Fi stays on Light and Power off when idle starts at 0 (never).
 # In Demo mode the line under the temperature reads "Demo  target ..." in cyan.
 
 substitutions:
@@ -37,6 +49,9 @@ packages:
   dabwrong: !include dabwrong.yaml
 
 esphome:
+  includes:
+    - <esp_wifi.h>   # for Wi-Fi power saving
+    - <esp_pm.h>     # for Slow CPU while screen is off
   on_boot:
     # Same as dabwrong.yaml: start in Idle and light the screen
     - priority: -100
@@ -72,6 +87,12 @@ esp32:
   board: m5stick-c   # ESP32-PICO-D4
   framework:
     type: esp-idf
+    sdkconfig_options:
+      CONFIG_PM_ENABLE: y   # lets the firmware slow the CPU while the screen is off
+
+wifi:
+  on_connect:
+    - script.execute: apply_power_saving
 
 # ---------- Hardware: M5StickC Plus ----------
 i2c:
@@ -192,20 +213,39 @@ script:
                 then:
                   - light.turn_on:
                       id: backlight
-                      brightness: !lambda 'return id(led_brightness).state / 100.0f;'
+                      # Dimmed after Dim screen after: 30% at most
+                      brightness: !lambda |-
+                        const float b = id(led_brightness).state / 100.0f;
+                        return id(screen_dimmed) ? std::min(b, 0.3f) : b;
                 else:
                   - light.turn_off: backlight
 
-  # Light the screen again after it went dark. The press that wakes it does nothing else.
+  # Light the screen again after it went dark (or brighten it after dimming). The press
+  # that wakes it does nothing else.
   - id: wake_screen
     mode: restart
     then:
       - lambda: |-
           const uint32_t now = millis();
           id(last_activity) = now;
+          if (id(screen_dimmed)) {
+            id(screen_dimmed) = false;
+            id(update_led).execute();
+          }
           if (!id(screen_asleep)) return;
           id(screen_asleep) = false;
           id(press_ignore_until) = now + 1500;
+          id(apply_power_saving).execute();
+          if (id(panel_off)) {
+            // Wake the screen's controller: SLPOUT, 120 ms, then DISPON
+            id(panel_off) = false;
+            struct Panel : std::remove_reference_t<decltype(*id(screen))> {
+              static void cmd(void *p, uint8_t c) { static_cast<Panel *>(p)->write_command_(c); }
+            };
+            Panel::cmd(id(screen), 0x11);
+            delay(120);
+            Panel::cmd(id(screen), 0x29);
+          }
           id(screen).start_poller();
       - script.execute: update_led
 
@@ -214,8 +254,48 @@ script:
     then:
       - lambda: |-
           id(screen_asleep) = true;
+          id(screen_dimmed) = false;
+          id(asleep_since) = millis();
           id(screen).stop_poller();
       - script.execute: update_led
+      - delay: 300ms
+      # Sleep screen panel when off: the controller off and asleep (DISPOFF, SLPIN); it
+      # keeps its picture and draws microamps. ESPHome has no action for this, so the
+      # commands go through the display's own command writer.
+      - lambda: |-
+          if (!id(screen_asleep) || !id(panel_sleep).state) return;
+          struct Panel : std::remove_reference_t<decltype(*id(screen))> {
+            static void cmd(void *p, uint8_t c) { static_cast<Panel *>(p)->write_command_(c); }
+          };
+          Panel::cmd(id(screen), 0x28);
+          Panel::cmd(id(screen), 0x10);
+          id(panel_off) = true;
+      - script.execute: apply_power_saving
+
+  # The battery settings: Wi-Fi power saving at any time; the slower CPU and readings only
+  # while the screen is dark, which it never is while the banger is hot or an alert is on
+  - id: apply_power_saving
+    mode: queued
+    then:
+      - lambda: |-
+          const bool high = id(wifi_saving).active_index().value_or(0) == 1;
+          if (wifi::global_wifi_component != nullptr && wifi::global_wifi_component->is_connected())
+            esp_wifi_set_ps(high ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM);
+          const bool slow = id(slow_cpu_idle).state && id(screen_asleep);
+          esp_pm_config_t pm = {};
+          pm.max_freq_mhz = slow ? 80 : 240;
+          pm.min_freq_mhz = slow ? 80 : 240;
+          pm.light_sleep_enable = false;
+          const esp_err_t err = esp_pm_configure(&pm);
+          if (err != ESP_OK) ESP_LOGW("power", "CPU speed change failed: %d", err);
+          const uint32_t ms = id(slow_reads_idle).state && id(screen_asleep) ? 1000 : 250;
+          if (id(mlx_sensor).get_update_interval() != ms) {
+            id(mlx_sensor).set_update_interval(ms);
+            id(mlx_sensor).stop_poller();
+            id(mlx_sensor).start_poller();
+          }
+          ESP_LOGD("power", "Wi-Fi %s, CPU %d MHz, readings every %u ms", high ? "high" : "light",
+                   (int) pm.max_freq_mhz, (unsigned) ms);
 
   # Turn the screen 180° (button B held, or Flip screen in Home Assistant). Kept after a
   # restart.
@@ -264,6 +344,18 @@ globals:
   - id: last_activity      # millis() of the last button press, heat or alert
     type: uint32_t
     initial_value: '0'
+  - id: screen_dimmed      # dimmed after Dim screen after
+    type: bool
+    initial_value: 'false'
+  - id: panel_off          # the screen's controller is asleep
+    type: bool
+    initial_value: 'false'
+  - id: asleep_since       # millis() when the screen went dark, for Power off when idle
+    type: uint32_t
+    initial_value: '0'
+  - id: usb_power          # USB power is plugged in
+    type: bool
+    initial_value: 'false'
 
 number:
   # Full brightness to start with on this board; you can turn it down in Home Assistant
@@ -284,9 +376,90 @@ number:
     mode: box
     entity_category: config
 
+  - platform: template
+    id: dim_after
+    name: Dim screen after
+    icon: mdi:brightness-4
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 600
+    step: 5
+    initial_value: 30
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+  - platform: template
+    id: auto_off_minutes
+    name: Power off when idle
+    icon: mdi:power-sleep
+    unit_of_measurement: min
+    min_value: 0
+    max_value: 240
+    step: 1
+    initial_value: 0
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+select:
+  - platform: template
+    id: wifi_saving
+    name: Wi-Fi power saving
+    icon: mdi:wifi-strength-2
+    options:
+      - Light
+      - High
+    initial_option: Light
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    on_value:
+      - script.execute: apply_power_saving
+
 switch:
+  - platform: template
+    id: slow_cpu_idle
+    name: Slow CPU while screen is off
+    icon: mdi:speedometer-slow
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - script.execute: apply_power_saving
+    on_turn_off:
+      - script.execute: apply_power_saving
+
+  - platform: template
+    id: panel_sleep
+    name: Sleep screen panel when off
+    icon: mdi:monitor-off
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+
+  - platform: template
+    id: slow_reads_idle
+    name: Slower readings while screen is off
+    icon: mdi:timer-sand
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - script.execute: apply_power_saving
+    on_turn_off:
+      - script.execute: apply_power_saving
 
 button:
+  - platform: template
+    name: Wake screen
+    icon: mdi:monitor
+    entity_category: diagnostic
+    on_press:
+      - script.execute: wake_screen
+
   - platform: template
     name: Flip screen
     icon: mdi:phone-rotate-portrait
@@ -323,6 +496,30 @@ sensor:
     entity_category: diagnostic
     update_interval: never
 
+  # What the stick draws, from the power chip, averaged over 10 seconds: from USB while
+  # plugged in, from the battery otherwise (positive while it drains)
+  - platform: template
+    id: usb_current
+    name: USB current
+    icon: mdi:usb-port
+    unit_of_measurement: mA
+    device_class: current
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: never
+
+  - platform: template
+    id: battery_current
+    name: Battery current
+    icon: mdi:battery-arrow-down
+    unit_of_measurement: mA
+    device_class: current
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: never
+
   - platform: template
     id: battery_voltage
     name: Battery voltage
@@ -345,12 +542,60 @@ interval:
               || (int32_t) (id(toast_until) - now) > 0;
           if (busy) {
             id(last_activity) = now;
-            if (id(screen_asleep)) id(wake_screen).execute();
+            if (id(screen_asleep) || id(screen_dimmed)) id(wake_screen).execute();
             return;
           }
+          if (id(screen_asleep)) {
+            // Power off when idle: dark this long, on battery (0 = never)
+            const float off_min = id(auto_off_minutes).state;
+            if (off_min > 0 && !id(usb_power) && now - id(asleep_since) > (uint32_t) (off_min * 60000.0f)) {
+              ESP_LOGW("power", "Idle for %.0f min on battery: powering off", off_min);
+              auto *axp = id(axp192);
+              if (axp != nullptr) {
+                uint8_t v = 0;
+                axp->read_byte(0x32, &v);
+                axp->write_byte(0x32, v | 0x80);
+              }
+            }
+            return;
+          }
+          const float dim_s = id(dim_after).state;
+          if (!id(screen_dimmed) && dim_s > 0 && now - id(last_activity) > (uint32_t) (dim_s * 1000.0f)) {
+            id(screen_dimmed) = true;
+            id(update_led).execute();
+          }
           const float minutes = id(screen_timeout).state;
-          if (id(screen_asleep) || !(minutes > 0)) return;
+          if (!(minutes > 0)) return;
           if (now - id(last_activity) > (uint32_t) (minutes * 60000.0f)) id(sleep_screen).execute();
+
+  # USB current and Battery current from the AXP192, read once a second, published every 10 s
+  - interval: 1s
+    then:
+      - lambda: |-
+          auto *axp = id(axp192);
+          if (axp == nullptr) return;
+          static float usb_sum = 0, bat_sum = 0;
+          static int n = 0;
+          uint8_t b[2] = {0, 0}, pwr = 0;
+          axp->read_byte(0x00, &pwr);
+          id(usb_power) = (pwr & 0x20) != 0;    // VBUS present
+          axp->read_byte(0x5C, &b[0]);
+          axp->read_byte(0x5D, &b[1]);
+          const float usb = (((uint16_t) b[0] << 4) | (b[1] & 0x0F)) * 0.375f;   // 0.375 mA a step
+          axp->read_byte(0x7A, &b[0]);
+          axp->read_byte(0x7B, &b[1]);
+          const float chg = (((uint16_t) b[0] << 5) | (b[1] & 0x1F)) * 0.5f;     // 0.5 mA a step
+          axp->read_byte(0x7C, &b[0]);
+          axp->read_byte(0x7D, &b[1]);
+          const float dis = (((uint16_t) b[0] << 5) | (b[1] & 0x1F)) * 0.5f;
+          usb_sum += usb;
+          bat_sum += dis - chg;
+          if (++n >= 10) {
+            id(usb_current).publish_state(usb_sum / n);
+            id(battery_current).publish_state(bat_sum / n);
+            usb_sum = bat_sum = 0;
+            n = 0;
+          }
 
 
   - interval: 30s
@@ -498,9 +743,10 @@ display:
       if (have_t && z > 0 && id(trend) > ${trend_band}) label = "HEATING";
       else if (have_t && z > 0 && id(trend) < -${trend_band}) label = "COOLING";
 
-      // A glass filling up: green rises from the bottom as it heats and reaches the top at
-      // the target. Hotter than that, the full glass turns orange, then red at 60 °C over.
-      // As it cools it goes back to green, then drains below the target.
+      // A glass filling up as it heats, full at the target. The liquid fades from green at
+      // the bottom through amber to red at the top, so it turns redder as it rises. Hotter
+      // than the target, the whole glass reddens, all red at 60 °C over. As it cools it
+      // fades back, then drains below the target.
       auto mix = [](Color a, Color b, float f) {
         f = std::min(std::max(f, 0.0f), 1.0f);
         return Color(a.r + (int) lroundf((b.r - a.r) * f), a.g + (int) lroundf((b.g - a.g) * f),
@@ -510,26 +756,28 @@ display:
       const float lo = ${idle_below};
       const int H = 240;
       float level = 0;
-      Color fill = g_fill;
+      float over = 0;   // 0 at the target, 1 at 60 °C over
       if (have_t) {
         level = std::min(std::max((t - lo) / std::max(target - lo, 1.0f), 0.0f), 1.0f);
-        if (t > target) {
-          const float f = (t - target) / 60.0f;
-          fill = f < 0.5f ? mix(g_fill, g_warm, f * 2.0f) : mix(g_warm, g_hot, (f - 0.5f) * 2.0f);
-        }
+        over = std::min(std::max((t - target) / 60.0f, 0.0f), 1.0f);
       }
+      // The liquid's colour at a height on the screen (0 bottom, 1 top)
+      auto shade = [&](float up) {
+        const Color c = up < 0.5f ? mix(g_fill, g_warm, up * 2.0f) : mix(g_warm, g_hot, (up - 0.5f) * 2.0f);
+        return mix(c, g_hot, over);
+      };
       // Ready: the full glass flashes white and black for a while after the alert
       const bool flashing = z == 2 && (int32_t) (id(flash_until) - now) > 0;
-      if (flashing) {
-        level = 1;
-        fill = blink ? c_white : c_black;
-      }
+      if (flashing) level = 1;
       it.fill(c_black);
       const int h = (int) lroundf(level * H);
-      if (h > 0) it.filled_rectangle(0, H - h, W, h, fill);
-      // White writing, or black on a full glass in a light colour
-      const bool light = h >= H && (fill.r * 299 + fill.g * 587 + fill.b * 114) > 150000;
-      const Color ink = light ? c_black : c_white;
+      if (flashing) {
+        it.filled_rectangle(0, 0, W, H, blink ? c_white : c_black);
+      } else {
+        for (int y = H - h; y < H; y++) it.horizontal_line(0, y, W, shade((float) (H - 1 - y) / (H - 1)));
+      }
+      // White writing, or black on the flashing white glass
+      const Color ink = flashing && blink ? c_black : c_white;
 
       // State, small at the top, and the Home Assistant link dot in the corner
       it.print(cx, 20, id(font_state), ink, TextAlign::CENTER, label);

@@ -8,6 +8,7 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | --- | --- | --- | --- |
 | Target temperature | 90 to 370 °C | 250 °C | the temperature you want to dab at |
 | Ready window (plus or minus) | 2 to 30 °C | 8 °C | how close counts as ready |
+| Hold at target before ready | 0 to 15 s | 3 s | how long the reading has to stay in the ready window before it counts as Ready and the alert sounds, so a quick pass through doesn't count; 0 counts it at once |
 | Alert when | Cooling down, Heating up, Both | Cooling down | which direction triggers the ready alert |
 | Emissivity | 0.50 to 1.00 | 0.95 | surface correction for quartz; see calibration |
 | Temperature offset | −40 to 40 °C | 0 | added to every reading; see calibration |
@@ -26,7 +27,7 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | --- | --- |
 | Surface temperature | corrected banger temperature, once a second |
 | State | Idle, Below target, Ready or Too hot |
-| At target | on while inside the ready window |
+| At target | on while Ready: inside the ready window, after the hold |
 | Sensor head too hot | on when the sensor body passes 70 °C |
 | Raw sensor reading | the uncorrected reading, for calibration (diagnostic) |
 

@@ -289,6 +289,22 @@ number:
     on_value:
       - script.execute: evaluate
 
+  # Hold at target: the reading has to stay in the ready window this long before it
+  # counts as Ready (and the ready alert sounds), so a quick pass through doesn't count
+  - platform: template
+    id: ready_hold
+    name: Hold at target before ready
+    icon: mdi:timer-check-outline
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 15
+    step: 1
+    initial_value: 3
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
   - platform: template
     id: emissivity
     name: Emissivity
@@ -708,11 +724,13 @@ script:
               ${hysteresis},
               id(dunk_temp).state,
               (int) id(alert_direction).active_index().value_or(0),
+              (uint32_t) (id(ready_hold).state * 1000.0f),
           };
-          dabwrong::Memory mem;
+          // Kept between readings, for Hold at target
+          static dabwrong::Memory mem;
           mem.zone = id(zone);
           mem.session_hot = id(session_hot);
-          const auto out = dabwrong::evaluate(mem, id(surface_c), settings);
+          const auto out = dabwrong::evaluate(mem, id(surface_c), settings, millis());
           id(zone) = mem.zone;
           id(session_hot) = mem.session_hot;
 
