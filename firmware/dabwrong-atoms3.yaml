@@ -16,6 +16,8 @@
 
 substitutions:
   buzzer_pin: GPIO5     # optional passive buzzer on the header, between G5 and GND
+  sensor_sda: "2"       # the Grove port (used by the bus below and the sensor reset)
+  sensor_scl: "1"
 
 packages:
   dabwrong: !include dabwrong.yaml
@@ -28,8 +30,8 @@ esp32:
 # ---------- Hardware: M5Stack AtomS3 ----------
 # Grove port: yellow G2 = SDA, white G1 = SCL. If the sensor isn't found, swap these two.
 i2c:
-  sda: GPIO2
-  scl: GPIO1
+  sda: GPIO${sensor_sda}
+  scl: GPIO${sensor_scl}
 
 # The front of the AtomS3 is the button (G41)
 binary_sensor:

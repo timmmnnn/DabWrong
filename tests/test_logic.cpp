@@ -959,3 +959,27 @@ TEST(hold_still_arms_the_dunk_alarm) {
   CHECK_EQ(d.alerts, 0);
   CHECK(!d.mem.session_hot);   // it armed, then fired and disarmed below 120 °C
 }
+
+TEST(sensor_watch_waits_for_three_quiet_seconds) {
+  CHECK(dabwrong::sensor_watch(0, 0, 0, true) == dabwrong::SensorAction::NONE);
+  CHECK(dabwrong::sensor_watch(2999, 2999, 0, true) == dabwrong::SensorAction::NONE);
+  CHECK(dabwrong::sensor_watch(3000, 0, 0, true) == dabwrong::SensorAction::RESET);
+}
+
+TEST(sensor_watch_cuts_power_from_the_second_reset) {
+  // First reset: the bus only. Then a power cut, 2 s after the first reset ended
+  CHECK(dabwrong::sensor_watch(5000, 1999, 1, true) == dabwrong::SensorAction::NONE);
+  CHECK(dabwrong::sensor_watch(5000, 2000, 1, true) == dabwrong::SensorAction::RESET_WITH_POWER_CUT);
+  // A board that can't switch the sensor's power keeps doing bus resets
+  CHECK(dabwrong::sensor_watch(5000, 2000, 1, false) == dabwrong::SensorAction::RESET);
+}
+
+TEST(sensor_watch_backs_off) {
+  CHECK_EQ((int) dabwrong::sensor_retry_wait_ms(2), 10000);
+  CHECK_EQ((int) dabwrong::sensor_retry_wait_ms(3), 30000);
+  CHECK_EQ((int) dabwrong::sensor_retry_wait_ms(4), 60000);
+  CHECK_EQ((int) dabwrong::sensor_retry_wait_ms(5), 300000);
+  CHECK_EQ((int) dabwrong::sensor_retry_wait_ms(40), 300000);
+  CHECK(dabwrong::sensor_watch(600000, 299999, 9, true) == dabwrong::SensorAction::NONE);
+  CHECK(dabwrong::sensor_watch(600000, 300000, 9, true) == dabwrong::SensorAction::RESET_WITH_POWER_CUT);
+}

@@ -482,4 +482,38 @@ inline ScreenState screen_state(int zone, float t, float target, float tol, floa
   return {rising ? "TOO HOT" : "COOLING", ACCENT_RED, true};
 }
 
+
+// ---------- Sensor recovery ----------
+// The MLX90614 can stop answering on the bus and stay that way until its power is cut;
+// restarting the ESP32 doesn't help, because the Grove port stays powered. The firmware
+// watches for that and resets the sensor by itself, more slowly each time it doesn't help.
+
+// No good reading for this long counts as the sensor not answering (3 reads at the slow
+// once-a-second rate, 12 at the normal rate)
+inline constexpr uint32_t SENSOR_QUIET_MS = 3000;
+// Still not answering this long after it went quiet: tell Home Assistant once
+inline constexpr uint32_t SENSOR_ALERT_MS = 30000;
+
+// How long to wait, after it went quiet (resets_done 0) or after the last reset, before
+// the next reset: at once, then 2 s, 10 s, 30 s, 1 min, and every 5 minutes after that
+inline uint32_t sensor_retry_wait_ms(int resets_done) {
+  static constexpr uint32_t WAITS[] = {0, 2000, 10000, 30000, 60000};
+  if (resets_done < 0) return 0;
+  return resets_done < 5 ? WAITS[resets_done] : 300000;
+}
+
+// The first reset only frees the bus and nudges the chip; every later one also cuts the
+// sensor's power, on a board that can switch it
+inline bool sensor_reset_cuts_power(int resets_done) { return resets_done >= 1; }
+
+// What the watchdog should do now. quiet_ms: time since the last good reading;
+// since_try_ms: time since the last reset ended (or since it went quiet, before the first)
+enum class SensorAction { NONE, RESET, RESET_WITH_POWER_CUT };
+inline SensorAction sensor_watch(uint32_t quiet_ms, uint32_t since_try_ms, int resets_done, bool can_cut_power) {
+  if (quiet_ms < SENSOR_QUIET_MS) return SensorAction::NONE;
+  if (since_try_ms < sensor_retry_wait_ms(resets_done)) return SensorAction::NONE;
+  return can_cut_power && sensor_reset_cuts_power(resets_done) ? SensorAction::RESET_WITH_POWER_CUT
+                                                                : SensorAction::RESET;
+}
+
 }  // namespace dabwrong

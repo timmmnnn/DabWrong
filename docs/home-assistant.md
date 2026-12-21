@@ -20,6 +20,7 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | Buzzer | on or off | on | sound on the device, if a buzzer is fitted |
 | Test alert | button | | plays the ready alert to check the grid, buzzer and automation |
 | Demo mode | on or off | off, and off after every restart | plays a simulated session in place of the sensor; see [usage](usage.md#demo-mode) |
+| Reset sensor | button | | resets the sensor by hand, the same way the device does by itself when the sensor stops answering (diagnostic); see [troubleshooting](troubleshooting.md#the-sensor-stops-answering) |
 
 ## Readouts
 
@@ -30,6 +31,8 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | At target | on while Ready: inside the ready window, after the hold |
 | Sensor head too hot | on when the sensor body passes 70 °C |
 | Raw sensor reading | the uncorrected reading, for calibration (diagnostic) |
+| Sensor not answering | on when the sensor hasn't given a reading for 3 seconds; the device resets it by itself, and this turns off once it answers again |
+| Sensor resets | how many times the device has reset the sensor since it started (diagnostic) |
 
 ## Events
 
@@ -37,6 +40,7 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | --- | --- | --- |
 | `esphome.dab_ready` | the banger reaches the ready window in the chosen direction | `temperature`, `demo` |
 | `esphome.dab_dunk` | the banger cools to the dunk temperature after a session, once | `temperature`, `demo` |
+| `esphome.dab_sensor` | the sensor still isn't answering 30 seconds after it stopped, once each time | `resets` (how many resets it has tried so far) |
 | `esphome.dab_profile` | a profile is picked, on the device or with Profile in Home Assistant, and sets the target | `profile` (Low, Medium or High), `target` |
 
 `demo` is `"true"` when the event came from [demo mode](usage.md#demo-mode), otherwise `"false"`. Add a condition on it to keep demo runs out of an automation.
@@ -90,14 +94,15 @@ Then Settings > Automations & scenes > Blueprints > DabWrong alerts > Create aut
 | Setting | What it does |
 | --- | --- |
 | DabWrong device | the DabWrong whose alerts this automation sends; only its events count, so two DabWrongs can each have their own |
-| Alert on | Ready, Dunk or both (default both). The dunk alert also needs Dunk alarm turned on for the device |
+| Alert on | Ready, Dunk and Sensor not answering (new automations get all three). The dunk alert also needs Dunk alarm turned on for the device. The sensor alert comes when the sensor is still silent 30 seconds after it stopped answering, so the device's own resets haven't fixed it |
 | Alert during demo mode | on (default): demo alerts come through with "(demo)" added. Off: they're skipped |
 | Phones | phones and tablets with the Home Assistant Companion app |
 | Other notify actions | any other notify action, typed in full, such as `notify.family` for a notify group |
 | Speakers and Text-to-speech engine | reads the message out on the speakers you pick; skipped without an engine |
 | Ready message, Dunk message | the text sent; `{temperature}` becomes the temperature in °C. Defaults: "Banger ready at {temperature} °C" and "Time to clean the banger at {temperature} °C" |
+| Sensor message | the text sent when the sensor isn't answering. Default: "DabWrong's sensor isn't answering. Check the cable, or turn the device off and on." |
 | Phone notification title | optional title on phone and notify alerts |
-| More actions | anything else to do on an alert, such as flashing a light. Templates can use `alert` (`ready` or `dunk`), `temperature`, `demo` and `message` |
+| More actions | anything else to do on an alert, such as flashing a light. Templates can use `alert` (`ready`, `dunk` or `sensor`), `temperature`, `demo` and `message` |
 
 Phones, notify actions, speakers and more actions run side by side, so if one of them fails, the automation's trace shows the error and the others still go out.
 
