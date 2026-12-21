@@ -6,6 +6,7 @@
 | Sensor not found in the log | SDA and SCL swapped, or a loose header | swap `sda` and `scl` in the YAML; check the solder |
 | Reads near room temperature with a hot banger | sensor aimed past the banger, or it's a wide-angle part | re-centre it; check the lens is the long black DCI tube |
 | Reads much lower than an IR gun | spot wider than the banger floor, or a dirty lens | move closer (5 to 7 cm), clean the lens, then calibrate |
+| Reading sticks at about 280 °C however hot it gets, or shows 287+ | the sensor is a DCI (medical) MLX90614, whose amplifier runs out of range there | it's the sensor's limit, not the firmware's: the banger is that hot or hotter. The screens show a + and Reading at sensor limit turns on. For readings up to 380 °C, use a GY-906-BCI board |
 | Reading jumps around | vapour or a drip on the lens, or the sensor moving | add the hood and tilt; fix the mount |
 | Top corners blink purple | sensor body too hot | move it lower or add a heat shield |
 | No phone alert | actions not allowed, or wrong notify action | allow the device to perform Home Assistant actions; check the automation |

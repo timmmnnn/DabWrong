@@ -24,7 +24,7 @@ Allow about an hour of hands-on time, most of it soldering and the first flash, 
 | Part | What to look for | Needed? |
 | --- | --- | --- |
 | M5Stack Atom Matrix, AtomS3 **or** M5StickC Plus | the controller. The Matrix shows the LED grid, the AtomS3 and StickC Plus show a screen. The StickC Plus (v1 or v1.1, not the Plus2) has its own buzzer and battery, but doesn't fit the printed shell | yes, one of them |
-| GY-906-DCI sensor board | an MLX90614 with the **5° lens**: a long black tube, not a short metal can. Four pads marked VIN, GND, SCL, SDA | yes |
+| GY-906-BCI sensor board | an MLX90614 with the **5° lens**: a long black tube, not a short metal can. Four pads marked VIN, GND, SCL, SDA. The BCI reads up to 380 °C. A DCI board fits the same way, but it's the medical version and stops reading at about 280 °C | yes |
 | Grove cable | a standard 4-wire Grove cable. You'll cut one plug off and keep about 8 cm | yes |
 | Shell, lid and hood | three printed parts, under 20 g of ASA or PETG | yes, for the finished build |
 | USB-C cable that carries data, and a 5 V USB charger | for flashing and power | yes |

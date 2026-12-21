@@ -135,6 +135,38 @@ inline float correct_emissivity(float x, float e, float ambient) {
   return x;
 }
 
+// ---------- Sensor limit ----------
+// Some MLX90614 boards can't read the hottest bangers. The medical-accuracy "D" versions
+// (GY-906-DCI and other ...-DCI boards) have a high-gain amplifier that runs out of range,
+// and the reading then sticks at one value (about 280 °C on one GY-906-DCI) however hot
+// it gets. A real banger never holds that still, so a reading that's hot and doesn't move
+// by more than LIMIT_STILL_C for LIMIT_STILL_READS readings in a row counts as the
+// sensor's limit: the true temperature is that or more.
+inline constexpr float LIMIT_FLOOR_C = 200;    // only hotter readings can be the limit
+inline constexpr float LIMIT_STILL_C = 0.05f;  // the sensor's resolution is 0.02 °C
+inline constexpr int LIMIT_STILL_READS = 4;    // 1 second at 4 readings a second
+
+struct LimitTrack {
+  float last = NAN;
+  int still = 0;
+};
+
+// Feed it each raw reading; true while the sensor is stuck at its limit.
+inline bool track_sensor_limit(LimitTrack &s, float raw) {
+  if (std::isnan(raw) || raw < LIMIT_FLOOR_C) {
+    s.last = raw;
+    s.still = 0;
+    return false;
+  }
+  if (!std::isnan(s.last) && fabsf(raw - s.last) <= LIMIT_STILL_C) {
+    if (s.still < LIMIT_STILL_READS) s.still++;
+  } else {
+    s.still = 0;
+  }
+  s.last = raw;
+  return s.still >= LIMIT_STILL_READS;
+}
+
 // ---------- Demo mode ----------
 // A simulated banger, stepped every dt seconds: heat-up past the window to the peak,
 // a few seconds at the peak, cool to the target, hold in the ready window for 20 s,
@@ -390,6 +422,29 @@ inline float next_trend(float trend, float t, float last) {
   return 0.6f * trend + 0.4f * (t - last);
 }
 
+// Heating up through the ready window, on the way to the heat soak above it
+inline bool passing_up(float trend, float trend_band) { return trend > trend_band; }
+
+// ---------- Ready countdown ----------
+// After the heat soak, while the banger cools toward the ready window, how many seconds
+// until it gets there at the rate it's cooling now. NAN when it isn't above the window
+// and cooling, or it's too far off to say (over 10 minutes).
+inline constexpr float COUNTDOWN_MIN_RATE = 0.2f;   // °C per second: slower than this, no estimate
+inline float seconds_to_ready(float t, float target, float tol, float trend) {
+  if (std::isnan(t) || std::isnan(trend)) return NAN;
+  const float above = t - (target + tol);
+  if (above <= 0 || trend > -COUNTDOWN_MIN_RATE) return NAN;
+  const float s = above / -trend;
+  return s > 600 ? NAN : s;
+}
+
+// The countdown as shown: whole seconds under 10, then steps of 5, so it doesn't flicker
+inline int countdown_shown(float seconds) {
+  if (std::isnan(seconds)) return -1;
+  if (seconds < 10) return std::max(1, (int) ceilf(seconds));
+  return (int) (ceilf(seconds / 5.0f) * 5.0f);
+}
+
 enum Accent : int { ACCENT_MUTED, ACCENT_BLUE, ACCENT_GREEN, ACCENT_AMBER, ACCENT_RED };
 
 struct ScreenState {
@@ -401,12 +456,17 @@ struct ScreenState {
 // The screen's state words. Below the window it reads HEATING, or TOO COOL when the
 // banger is cooling down; above it, COOLING (or ALMOST within nearly_band of the window),
 // or TOO HOT while it's still heating up.
+// With "Alert when" on Cooling down, the banger passing through the ready window on its
+// way up to the heat soak isn't ready yet, so it reads HEATING there until it stops rising.
 inline ScreenState screen_state(int zone, float t, float target, float tol, float trend, float trend_band,
-                                float nearly_band) {
+                                float nearly_band, int alert_when = ALERT_COOLING_DOWN) {
   if (std::isnan(t)) return {"NO READING", ACCENT_MUTED, false};
   if (zone <= ZONE_IDLE) return {"IDLE", ACCENT_MUTED, false};
   if (zone == ZONE_BELOW) return {trend < -trend_band ? "TOO COOL" : "HEATING", ACCENT_BLUE, true};
-  if (zone == ZONE_READY) return {"READY", ACCENT_GREEN, false};
+  if (zone == ZONE_READY) {
+    if (alert_when == ALERT_COOLING_DOWN && passing_up(trend, trend_band)) return {"HEATING", ACCENT_BLUE, true};
+    return {"READY", ACCENT_GREEN, false};
+  }
   const float over = t - (target + tol);
   const bool rising = trend > trend_band;
   if (over <= nearly_band) return {rising ? "TOO HOT" : "ALMOST", ACCENT_AMBER, false};

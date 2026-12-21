@@ -108,6 +108,7 @@ The screen shows the same state band, big temperature, target and gauge as the A
 - **Wiring:** the same Grove cable into the StickC's Grove port. Yellow is G32 (SDA) and white is G33 (SCL). The firmware turns on the port's 5 V.
 - **Flashing:** from the install page's StickC Plus button once a release includes it, or keep `dabwrong-stickc-plus.yaml` next to `dabwrong.yaml` and `dabwrong_logic.h` and run `esphome run firmware/dabwrong-stickc-plus.yaml`. In Home Assistant's ESPHome builder, put all three files in the esphome folder.
 - **Buttons:** button A (the big one under the screen) works like the Atom's face button: click for a profile, double-click to start it, hold to edit it. Button B on the side turns the buzzer on or off, the same as the Buzzer switch in Home Assistant.
+- **Screen and power:** the screen goes dark after 2 minutes with nothing happening (Screen timeout in Home Assistant, 0 keeps it on), and any button or heat wakes it. Hold the power button on the left side for about 4 seconds, or press Power off in Home Assistant, to turn it off. A short press turns it on.
 - **Heat:** it has a LiPo battery inside and M5Stack rates it to 40 °C, so keep it well clear of the torch and the banger. It doesn't fit the printed shell; the sensor goes on its Grove cable.
 - **Not the StickC Plus2:** that model has no AXP192 and different pins, so this firmware isn't for it.
 
@@ -148,7 +149,7 @@ Any colour works, as long as it's ASA or PETG. PLA softens around 60 °C, which 
 | Part | Notes | Cost |
 | --- | --- | --- |
 | M5Stack Atom Matrix | ESP32, 5 × 5 RGB LEDs, one button | if you own one |
-| GY-906-DCI board | MLX90614 with the 5° lens (the long black tube) | about US$24 |
+| GY-906-BCI board (or DCI) | MLX90614 with the 5° lens (the long black tube). The BCI reads up to 380 °C; the DCI stops at about 280 °C | about US$24 |
 | Grove cable | cut to about 8 cm and soldered to the sensor board | if you own one |
 | Shell, lid and hood | under 20 g of ASA or PETG, [print files](hardware/housing/stl/) | under US$1 |
 | USB-C cable and charger | power | if you own one |

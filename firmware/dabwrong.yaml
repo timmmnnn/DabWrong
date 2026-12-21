@@ -15,6 +15,7 @@ substitutions:
   buzzer_pin: GPIO22    # optional passive buzzer, between this pin and GND
   demo_room: "22"       # °C: where the demo mode's simulated banger starts and ends
   demo_overshoot: "90"  # °C above the ready window that the demo's heat-up reaches
+  trend_band: "0.3"     # °C per second: rising or falling faster than this counts as moving
 
 esphome:
   name: ${name}
@@ -160,6 +161,14 @@ light:
               const float target = id(target_temp).state;
               const float tol = id(tolerance).state;
 
+              // Rising through the ready window on the way to the heat soak (Alert when: Cooling
+              // down): not ready yet, so the whole grid shows blue, as heating
+              if (z == 2 && id(alert_direction).active_index().value_or(0) == dabwrong::ALERT_COOLING_DOWN &&
+                  dabwrong::passing_up(id(trend), ${trend_band})) {
+                it.all() = Color(0, 90, 255);
+                return;
+              }
+
               if (z == 2) {
                 // Ready: whole grid green, flashing for a while after the alert
                 const bool flashing = (int32_t) (id(flash_until) - now) > 0;
@@ -216,6 +225,17 @@ globals:
     initial_value: '0'
   - id: edit_changed_ms    # millis() when edit mode opened or the temperature last changed
     type: uint32_t
+    initial_value: '0'
+  - id: press_ignore_until # millis() until which button presses do nothing (a board whose
+    type: uint32_t         # screen sleeps sets it, so the press that wakes it does only that)
+    initial_value: '0'
+  - id: limit_track        # the last raw readings, to spot the sensor stuck at its limit
+    type: dabwrong::LimitTrack
+  - id: at_limit           # the sensor is stuck at its limit: it's this hot or hotter
+    type: bool
+    initial_value: 'false'
+  - id: trend              # smoothed °C per second, + heating, - cooling
+    type: float
     initial_value: '0'
   - id: session_hot        # set once the banger reaches the ready window; arms the dunk alarm
     type: bool
@@ -416,6 +436,7 @@ switch:
     on_turn_on:
       - lambda: |-
           ESP_LOGW("demo", "Demo mode on: temperatures are simulated, not measured");
+          id(at_limit) = false;
           id(demo_t) = ${demo_room};
           id(demo_phase) = 0;
           id(demo_phase_ms) = millis();
@@ -474,6 +495,7 @@ sensor:
                     // Emissivity number can be changed live without EEPROM writes.
                     float t = dabwrong::correct_emissivity(x, id(emissivity).state, id(head_temp).state);
                     id(raw_reading).publish_state(x);
+                    id(at_limit) = dabwrong::track_sensor_limit(id(limit_track), x);
                     t += id(temp_offset).state;   // final trim from calibration
                     id(surface_c) = t;
                     id(surface_temp).publish_state(t);
@@ -490,6 +512,16 @@ sensor:
     update_interval: never
     filters:
       - throttle_average: 1s   # 4 Hz logic on the device, 1 Hz to Home Assistant
+
+  # After the heat soak, seconds until it cools into the ready window; empty otherwise
+  - platform: template
+    id: ready_in
+    name: Ready in
+    icon: mdi:timer-sand
+    unit_of_measurement: s
+    device_class: duration
+    accuracy_decimals: 0
+    update_interval: never
 
   # Uncorrected reading (emissivity 1.0, no offset). Use it when calibrating.
   - platform: template
@@ -508,6 +540,14 @@ binary_sensor:
     name: At target
     icon: mdi:check-circle
     lambda: return id(zone) == 2;
+
+  # The sensor is stuck at the top of its range, so the banger is this hot or hotter.
+  # Happens with GY-906-DCI boards at about 280 °C (see docs/troubleshooting.md).
+  - platform: template
+    name: Reading at sensor limit
+    icon: mdi:thermometer-alert
+    entity_category: diagnostic
+    lambda: return id(at_limit);
 
   - platform: template
     name: Sensor head too hot
@@ -544,11 +584,30 @@ binary_sensor:
         max_length: 3s
         then:
           - script.execute: toggle_edit
-      # Hold for about 5 seconds: buzzer on or off
+      # While editing, a longer hold finishes too, so any hold over a second leaves edit mode
+      - min_length: 3001ms
+        max_length: 3999ms
+        then:
+          - if:
+              condition:
+                lambda: return (int32_t) (id(edit_until) - millis()) > 0;
+              then:
+                - script.execute: toggle_edit
+      # Hold for about 5 seconds: buzzer on or off (or, while editing, finish editing)
       - min_length: 4s
         max_length: 10s
         then:
-          - switch.toggle: sound_on
+          - if:
+              condition:
+                lambda: return (int32_t) (id(edit_until) - millis()) > 0;
+              then:
+                - script.execute: toggle_edit
+              else:
+                - if:
+                    condition:
+                      lambda: return (int32_t) (id(press_ignore_until) - millis()) <= 0;
+                    then:
+                      - switch.toggle: sound_on
 
 text_sensor:
   - platform: template
@@ -611,6 +670,7 @@ script:
     then:
       - lambda: |-
           const uint32_t now = millis();
+          if ((int32_t) (id(press_ignore_until) - now) > 0) return;
           if ((int32_t) (id(edit_until) - now) > 0) {
             id(edit_step).execute(dabwrong::PROFILE_STEP);
             return;
@@ -644,6 +704,10 @@ script:
     mode: queued
     then:
       - lambda: |-
+          if ((int32_t) (id(press_ignore_until) - millis()) > 0) {
+            id(profile_started_until) = 0;
+            return;
+          }
           if ((int32_t) (id(edit_until) - millis()) > 0) {
             id(edit_step).execute(-dabwrong::PROFILE_STEP);
             return;
@@ -677,6 +741,7 @@ script:
     then:
       - lambda: |-
           const uint32_t now = millis();
+          if ((int32_t) (id(press_ignore_until) - now) > 0) return;
           const int p = dabwrong::profile_to_start(id(profile_sel));
           id(profile_sel) = p;
           if ((int32_t) (id(edit_until) - now) > 0) {
@@ -705,9 +770,9 @@ script:
     then:
       - lambda: |-
           const int p = dabwrong::profile_to_start(id(profile_sel));
-          number::Number *num = p == 1 ? (number::Number *) &id(profile_medium)
-                              : p == 2 ? (number::Number *) &id(profile_high)
-                                       : (number::Number *) &id(profile_low);
+          number::Number *num = id(profile_low);
+          if (p == 1) num = id(profile_medium);
+          else if (p == 2) num = id(profile_high);
           const float t = dabwrong::adjust_profile_temp(num->state, delta);
           if (std::isnan(t)) return;
           auto call = num->make_call();
@@ -774,6 +839,23 @@ script:
 #   cool to room temperature (about 1.5 minutes, past the dunk temperature), rest (10 s).
 # It needs no sensor; with one fitted, its readings are ignored while demo is on.
 interval:
+  # Once a second: how fast it's heating or cooling, and after the heat soak, how long until
+  # it cools into the ready window (the Ready in sensor; the screens show it too)
+  - interval: 1s
+    then:
+      - lambda: |-
+          static float last = NAN;
+          const float t = id(surface_c);
+          id(trend) = dabwrong::next_trend(id(trend), t, last);
+          last = t;
+          const float s = dabwrong::seconds_to_ready(t, id(target_temp).state, id(tolerance).state, id(trend));
+          const int shown = dabwrong::countdown_shown(s);
+          if (shown < 0) {
+            if (!std::isnan(id(ready_in).state)) id(ready_in).publish_state(NAN);
+          } else if (id(ready_in).state != shown) {
+            id(ready_in).publish_state(shown);
+          }
+
   - interval: 250ms
     then:
       - if:
