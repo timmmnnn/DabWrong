@@ -27,11 +27,11 @@ The check reads `https://timmmnnn.github.io/DabWrong/manifest.json`. That file i
 
 ### AtomS3
 
-From the first release that includes it, the page also installs the AtomS3 build ([firmware/dabwrong-atoms3-web.yaml](../firmware/dabwrong-atoms3-web.yaml)). ESP Web Tools picks the right file for the board you plug in, and updates work the same way.
+From 0.3.0, the page also installs the AtomS3 build ([firmware/dabwrong-atoms3-web.yaml](../firmware/dabwrong-atoms3-web.yaml)). ESP Web Tools picks the right file for the board you plug in, and updates work the same way.
 
 ### M5StickC Plus
 
-From the first release that includes it, the page has a second button, **Install on StickC Plus**, for [firmware/dabwrong-stickc-plus-web.yaml](../firmware/dabwrong-stickc-plus-web.yaml). It's a separate button because the StickC Plus and the Atom Matrix have the same ESP32 chip, and ESP Web Tools can only tell boards apart by chip. For the same reason it has its own manifest, `manifest-stickc-plus.json`, and a StickC checks that one for updates, so it's never offered the Atom Matrix build. Until a release has StickC files, the page leaves the button out.
+From 0.4.0, the page has a second button, **Install on StickC Plus**, for [firmware/dabwrong-stickc-plus-web.yaml](../firmware/dabwrong-stickc-plus-web.yaml). It's a separate button because the StickC Plus and the Atom Matrix have the same ESP32 chip, and ESP Web Tools can only tell boards apart by chip. For the same reason it has its own manifest, `manifest-stickc-plus.json`, and a StickC checks that one for updates, so it's never offered the Atom Matrix build. Until a release has StickC files, the page leaves the button out.
 
 ## How the shared build differs
 
