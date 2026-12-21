@@ -24,11 +24,11 @@ You need a reference: a decent IR gun set to emissivity 0.95 and °C, or a therm
 The dashboard's **Calibrate** page (the button in its Device section) walks you through it on one screen and works out the numbers. It needs the calibration package, [homeassistant/packages/dabwrong_calibration.yaml](../homeassistant/packages/dabwrong_calibration.yaml), installed once as [Home Assistant setup](home-assistant.md#calibration-package) describes.
 
 1. **Point 1, cold:** with the banger at room temperature, take a reading with the reference (or use the room temperature), type it into **Reference 1** and press **Capture 1**. Capture stores DabWrong's raw reading and sensor head temperature.
-2. **Points 2 and 3, hot:** heat the banger to two temperatures at least 40 °C apart and below 275 °C, for example 200 and 260 °C. Let each settle for about a minute, type the reference into **Reference 2** or **3**, and press **Capture**. An e-rig's set temperature is its heater, and the quartz can run a little cooler, so the minute matters.
+2. **Points 2 and 3, hot:** heat the banger to two temperatures at least 40 °C apart and below the sensor's limit, for example 200 and 260 °C (about 275 °C is the most at a GY-906-DCI's usual gain). Let each settle for about a minute, type the reference into **Reference 2** or **3**, and press **Capture**. An e-rig's set temperature is its heater, and the quartz can run a little cooler, so the minute matters.
 3. The card shows each point, what DabWrong shows now and what it would show after the change. Press the Apply button it offers. Nothing on DabWrong changes until you press one.
 4. Next session, check a reading or two against the reference, then press **Clear points**.
 
-Keep every point below about 275 °C. A GY-906-DCI can't read past about 280 °C (its reading stops there, see [troubleshooting](troubleshooting.md)), so Capture refuses a reading at that limit, and a point already taken there makes the card say **Retake points** with nothing to apply.
+Keep every point below the sensor's limit: about 275 °C on a GY-906-DCI at its usual gain, where its reading stops (see [troubleshooting](troubleshooting.md)). Capture refuses a reading at that limit, and a point already taken there makes the card say **Retake points** with nothing to apply.
 
 With more than one DabWrong, each one's Calibrate page captures for that device. The points are shared, so capturing on one device clears points taken on another, and the Apply buttons set the device the points came from.
 

@@ -187,10 +187,10 @@ template:
               {%- endif -%}
             {%- endfor -%}
             {%- set n = ns.pts | count -%}
-            {%- set capped_note = ("Point " ~ (ns.capped | join(" and ")) ~ " was taken at the sensor's limit (about 280 °C on a GY-906-DCI), so it is left out. ") if ns.capped else '' -%}
+            {%- set capped_note = ("Point " ~ (ns.capped | join(" and ")) ~ " was taken at the sensor's limit, so it is left out. ") if ns.capped else '' -%}
             {%- if n == 0 -%}
               {{ {'status': 'Retake points' if ns.capped else 'No points yet', 'points': 0, 'device': dev,
-                  'has_gain': has_gain, 'rows': [], 'note': capped_note ~ ('Retake it below 275 °C.' if ns.capped else '')} | to_json }}
+                  'has_gain': has_gain, 'rows': [], 'note': capped_note ~ ('Retake it a little cooler.' if ns.capped else '')} | to_json }}
             {%- else -%}
               {%- set refs = ns.pts | map(attribute='ref') | list -%}
               {%- set span = (refs | max) - (refs | min) -%}
@@ -336,12 +336,13 @@ script:
         then:
           - stop: DabWrong isn't reporting a reading. Check it's online.
             error: true
-      # A GY-906-DCI stops at about 280 °C, so a reading up there isn't the real one
+      # The sensor's raw reading stops at about 280 °C (about 280 °C on the banger at the
+      # chip's usual gain, more with it lowered), so a reading up there isn't the real one
       - if:
           - condition: template
             value_template: "{{ raw | float >= 277 or is_state('binary_sensor.' ~ dev ~ '_reading_at_sensor_limit', 'on') }}"
         then:
-          - stop: The reading is at the sensor's limit. Let the banger cool below 275 °C, then capture.
+          - stop: The reading is at the sensor's limit. Let the banger cool a little, then capture.
             error: true
       # Points from another device don't mix with this one's
       - if:

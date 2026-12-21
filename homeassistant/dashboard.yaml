@@ -90,14 +90,21 @@ views:
                 - type: toggle
             grid_options:
               columns: 12
-          # The GY-906-DCI stops at about 280 °C. Newer firmware says so itself
-          # (Reading at sensor limit); for older firmware the raw reading gives it away.
+          # The sensor's raw reading stops at about 280 °C. With its usual gain that's about
+          # 280 °C on the banger; with its gain lowered, more (the card works it out).
+          # Newer firmware says so itself (Reading at sensor limit); for older firmware
+          # the raw reading gives it away.
           - type: markdown
             content: >-
+              {%- set e = states('number.dabwrong_emissivity') | float(0.95) %}
+              {%- set ta = states('sensor.dabwrong_sensor_head_temperature') | float(25) + 273.15 %}
+              {%- set top = ((((280 + 273.15) ** 4 - (1 - e) * ta ** 4) / e) ** 0.25) - 273.15 %}
+              {%- set top = top * states('number.dabwrong_temperature_gain') | float(1)
+                  + states('number.dabwrong_temperature_offset') | float(0) %}
               <ha-alert alert-type="warning"><b>At the sensor's limit.</b> The reading has
-              stopped at the top of what the sensor can measure, about 280 °C on a
-              GY-906-DCI, so the banger is at least this hot. The number is right again once
-              it cools below that.</ha-alert>
+              stopped at the top of what the sensor can measure, about {{ ((top / 5) | round * 5) | int }} °C
+              with these settings, so the banger is at least this hot. The number is right
+              again once it cools below that.</ha-alert>
             visibility:
               - condition: or
                 conditions:
@@ -171,12 +178,18 @@ views:
                 style: buttons
             grid_options:
               columns: 12
-          # A target the sensor can't reach would never alert
+          # A target the sensor can't reach would never alert. Raise "above" to about 360
+          # if you've lowered the sensor chip's gain.
           - type: markdown
             content: >-
-              <ha-alert alert-type="info">This target is close to or above 280 °C, the most a
-              GY-906-DCI sensor can read, so DabWrong may never see it reached. A GY-906-BCI
-              reads higher.</ha-alert>
+              {%- set e = states('number.dabwrong_emissivity') | float(0.95) %}
+              {%- set ta = states('sensor.dabwrong_sensor_head_temperature') | float(25) + 273.15 %}
+              {%- set top = ((((280 + 273.15) ** 4 - (1 - e) * ta ** 4) / e) ** 0.25) - 273.15 %}
+              {%- set top = top * states('number.dabwrong_temperature_gain') | float(1)
+                  + states('number.dabwrong_temperature_offset') | float(0) %}
+              <ha-alert alert-type="info">This target is close to or above about
+              {{ ((top / 5) | round * 5) | int }} °C, the most the sensor can read with these settings,
+              so DabWrong may never see it reached.</ha-alert>
             visibility:
               - condition: numeric_state
                 entity: number.dabwrong_target_temperature
@@ -526,7 +539,7 @@ views:
           - type: markdown
             content: >-
               <ha-alert alert-type="warning"><b>At the sensor's limit.</b> A point taken now
-              would be left out. Wait until it reads below 275 °C.</ha-alert>
+              would be left out. Let the banger cool a little first.</ha-alert>
             visibility:
               - condition: or
                 conditions:
@@ -543,7 +556,7 @@ views:
               You need a reference: an e-rig's set temperature, an IR gun at emissivity 0.95, or a thermocouple on the banger floor.
 
               1. **Point 1, cold:** with the banger at room temperature, type the room temperature into Reference 1, then press **Capture 1**.
-              2. **Points 2 and 3, hot:** heat to two temperatures at least 40 °C apart and below 275 °C, for example 200 and 260 °C. Let each settle for about a minute (an e-rig's set point is its heater, and the quartz can run a little cooler), type the reference, then press **Capture**.
+              2. **Points 2 and 3, hot:** heat to two temperatures at least 40 °C apart and below the sensor's limit (about 275 °C at its usual gain), for example 200 and 260 °C. Let each settle for about a minute (an e-rig's set point is its heater, and the quartz can run a little cooler), type the reference, then press **Capture**.
               3. Check the result below, then press **Apply**. Nothing on DabWrong changes until you do.
             grid_options:
               columns: 12

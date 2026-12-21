@@ -110,8 +110,8 @@ If you'd rather not use a blueprint, [homeassistant/automations.yaml](../homeass
 
 [homeassistant/dashboard.yaml](../homeassistant/dashboard.yaml) is a full DabWrong dashboard built from Home Assistant's own cards, so nothing needs installing. It works with every board. The main page is laid out in the order you use it:
 
-- **Now:** gauge, a green banner while it's ready, a Ready in countdown while it cools after a heat soak (newer firmware), state and target. A note shows while the device is offline, and a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI).
-- **Target and profiles:** the target and the Low, Medium and High temperatures the device's button picks, with a note when the target is above what that sensor can read.
+- **Now:** gauge, a green banner while it's ready, a Ready in countdown while it cools after a heat soak (newer firmware), state and target. A note shows while the device is offline, and a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI at its usual gain; the card works out the figure from your settings).
+- **Target and profiles:** the target and the Low, Medium and High temperatures the device's button picks, with a note when the target is close to what the sensor can read. That note shows above 275 °C; raise its `above` to about 360 if you've lowered the sensor chip's gain.
 - **Alerts:** alert direction, ready window, buzzer, test alert and dunk alarm.
 - **Device:** a Calibrate button, then battery and charging (StickC Plus), brightness, the LEDs or screen, screen timeout, flip screen and power off (StickC Plus), and demo mode.
 - **Last hour:** the temperature against the target.
