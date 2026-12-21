@@ -20,6 +20,16 @@ substitutions:
   # this many seconds, so a calibration point can be taken
   steady_seconds: "30"
   steady_band: "3.0"
+  # The sensor's I2C pins (GPIO numbers), for the automatic sensor reset. Each board's file
+  # sets its own, and its i2c: block uses them.
+  sensor_sda: "26"
+  sensor_scl: "32"
+  # The board can switch the sensor's power off and on (the StickC Plus can, through its
+  # power chip). Without it, a reset only frees the bus.
+  sensor_power_switch: "false"
+  # Heat soak coach: the soak line (target + Soak above target) never goes above this, so a
+  # sensor near its limit (about 370 °C on a DCI board with its gain lowered) can still reach it
+  soak_ceiling: "360"
 
 esphome:
   name: ${name}
@@ -28,6 +38,8 @@ esphome:
   # Keep dabwrong_logic.h next to this file.
   includes:
     - dabwrong_logic.h
+    - <driver/gpio.h>         # for the automatic sensor reset
+    - <driver/i2c_master.h>
   on_boot:
     priority: -100
     then:
@@ -67,8 +79,8 @@ captive_portal:
 # ---------- Hardware: M5Stack Atom Matrix ----------
 # Grove port: yellow G26 = SDA, white G32 = SCL. If the sensor isn't found, swap these two.
 i2c:
-  sda: GPIO26
-  scl: GPIO32
+  sda: GPIO${sensor_sda}
+  scl: GPIO${sensor_scl}
   frequency: 100kHz   # MLX90614 SMBus max is 100 kHz
 
 # Optional passive buzzer on the header pins. Harmless if nothing is wired.
@@ -112,6 +124,12 @@ light:
               // Dunk alarm: whole grid flashes cyan
               if ((int32_t) (id(dunk_until) - now) > 0) {
                 if (((now / 250) % 2) == 0) it.all() = Color(0, 200, 255);
+                return;
+              }
+
+              // Heat soak coach: soaked long enough, the whole grid flashes purple until it cools
+              if (id(soak_phase) == dabwrong::SOAK_STOP) {
+                if (((now / 250) % 2) == 0) it.all() = Color(180, 0, 255);
                 return;
               }
 
@@ -243,6 +261,10 @@ globals:
   - id: trend              # smoothed °C per second, + heating, - cooling
     type: float
     initial_value: '0'
+  - id: cool_sessions      # cooling stretches that have taught the Banger cooling time
+    type: int
+    restore_value: true
+    initial_value: '0'
   - id: session_hot        # set once the banger reaches the ready window; arms the dunk alarm
     type: bool
     initial_value: 'false'
@@ -255,9 +277,57 @@ globals:
   - id: demo_phase_ms      # demo mode: millis() when the current phase started
     type: uint32_t
     initial_value: '0'
+  # Sensor reset (see the sensor_watch interval and the sensor_reset script)
+  - id: sensor_last_ok     # millis() of the last good reading from the sensor
+    type: uint32_t
+    initial_value: '0'
+  - id: sensor_silent      # the sensor hasn't answered for dabwrong::SENSOR_QUIET_MS
+    type: bool
+    initial_value: 'false'
+  - id: sensor_quiet_since # millis() when it stopped answering
+    type: uint32_t
+    initial_value: '0'
+  - id: sensor_tries       # resets tried since it stopped answering
+    type: int
+    initial_value: '0'
+  - id: sensor_last_try    # millis() when the last reset ended
+    type: uint32_t
+    initial_value: '0'
+  - id: sensor_resetting   # a reset is running: the readings are paused
+    type: bool
+    initial_value: 'false'
+  - id: sensor_told_ha     # Home Assistant has had the esphome.dab_sensor event for this outage
+    type: bool
+    initial_value: 'false'
+  - id: sensor_cut_reached # did the last power cut reach the sensor? -1 not tried, 0 no, 1 yes
+    type: int
+    initial_value: '-1'
+  - id: soak_phase         # heat soak coach: dabwrong::SoakPhase (3 = stop the torch)
+    type: int
+    initial_value: '0'
+  - id: soak_secs          # heat soak coach: seconds over the soak line in this heat-up
+    type: int
+    initial_value: '0'
 
 # ---------- Settings exposed to Home Assistant ----------
 number:
+  # How loud the buzzer is. A passive buzzer is loudest with its square wave at half duty,
+  # so 100% here is half duty and lower settings narrow the pulses.
+  - platform: template
+    id: buzzer_volume
+    name: Buzzer volume
+    icon: mdi:volume-medium
+    unit_of_measurement: "%"
+    min_value: 10
+    max_value: 100
+    step: 10
+    initial_value: 80
+    restore_value: true
+    optimistic: true
+    entity_category: config
+    on_value:
+      - lambda: id(beeper).set_gain(0.5f * x / 100.0f);
+
   - platform: template
     id: target_temp
     name: Target temperature
@@ -300,6 +370,55 @@ number:
     max_value: 15
     step: 1
     initial_value: 3
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+  # Banger cooling time: how fast your banger cools, learned from each cool-down that
+  # reaches the ready window, so the Ready in countdown is close from the peak onward.
+  # Seconds for the gap to room temperature to shrink to about a third (Newton's law).
+  # The device updates it itself; Relearn banger cooling starts it over.
+  - platform: template
+    id: cool_tau
+    name: Banger cooling time
+    icon: mdi:snowflake-thermometer
+    unit_of_measurement: s
+    min_value: 30
+    max_value: 600
+    step: 1
+    initial_value: 125
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+  # Heat soak coach: torch the banger past the target to the soak line (the target plus
+  # this), keep it there for Soak time, and the device says to stop the torch. Then it
+  # cools evenly to the target and the ready countdown takes over. See docs/usage.md.
+  - platform: template
+    id: soak_margin
+    name: Soak above target
+    icon: mdi:fire-circle
+    unit_of_measurement: "°C"
+    min_value: 0
+    max_value: 100
+    step: 5
+    initial_value: 40
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+  - platform: template
+    id: soak_time
+    name: Soak time
+    icon: mdi:timer-cog-outline
+    unit_of_measurement: s
+    min_value: 0
+    max_value: 60
+    step: 1
+    initial_value: 10
     restore_value: true
     optimistic: true
     mode: box
@@ -460,6 +579,33 @@ select:
     restore_value: true
     entity_category: config
 
+  # Plays one of the device's sounds, to hear them all from Home Assistant
+  - platform: template
+    id: try_sound
+    name: Try a sound
+    icon: mdi:music-note
+    options:
+      - "Low profile"
+      - "Medium profile"
+      - "High profile"
+      - "Heating"
+      - "Stop torch"
+      - "Ready"
+      - "Cooled past target"
+      - "Dunk alarm"
+      - "Sensor not answering"
+    optimistic: true
+    entity_category: config
+    set_action:
+      - lambda: |-
+          static const char *const names[][2] = {
+              {"Low profile", "low"}, {"Medium profile", "medium"}, {"High profile", "high"},
+              {"Heating", "heat"}, {"Stop torch", "stop"}, {"Ready", "ready"},
+              {"Cooled past target", "cooled"}, {"Dunk alarm", "dunk"},
+              {"Sensor not answering", "error"}};
+          for (const auto &n : names)
+            if (x == n[0]) id(play_sound).execute(std::string(n[1]));
+
 switch:
   - platform: template
     id: sound_on
@@ -485,6 +631,14 @@ switch:
     icon: mdi:cup-water
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
+
+  # Heat soak coach: say when to stop the torch (see Soak above target and Soak time)
+  - platform: template
+    id: soak_on
+    name: Heat soak coach
+    icon: mdi:fire-alert
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
 
   # Demo mode: simulated heat-up, hold and cool-down in place of the sensor, to try the
   # LEDs, alerts and dashboard before the sensor is fitted. See docs/usage.md.
@@ -525,11 +679,32 @@ switch:
 
 button:
   - platform: template
+    name: Relearn banger cooling
+    icon: mdi:restore
+    entity_category: config
+    on_press:
+      - lambda: |-
+          id(cool_sessions) = 0;
+          auto call = id(cool_tau).make_call();
+          call.set_value(dabwrong::COOL_TAU_DEFAULT);
+          call.perform();
+  - platform: template
     name: Test alert
     icon: mdi:bell-ring
     entity_category: diagnostic
     on_press:
       - script.execute: ready_alert
+
+  # Resets the sensor by hand: frees the bus and, on a board that can, cuts its power for
+  # a second. The firmware does this by itself when the sensor stops answering.
+  - platform: template
+    name: Reset sensor
+    icon: mdi:restart-alert
+    entity_category: diagnostic
+    on_press:
+      - script.execute:
+          id: sensor_reset
+          cut_power: true
 
 # ---------- Sensors ----------
 sensor:
@@ -540,6 +715,16 @@ sensor:
     icon: mdi:thermometer-chevron-up
     unit_of_measurement: "°C/min"
     accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+
+  # How many times the firmware has reset the sensor since the device started
+  - platform: template
+    id: sensor_resets
+    name: Sensor resets
+    icon: mdi:restart
+    accuracy_decimals: 0
+    state_class: total_increasing
     update_interval: never
     entity_category: diagnostic
 
@@ -557,6 +742,9 @@ sensor:
       internal: true
       on_value:
         then:
+          # A good reading: the sensor is answering (the watchdog below counts from here)
+          - lambda: |-
+              if (!std::isnan(x)) id(sensor_last_ok) = millis();
           # In demo mode the simulated curve below drives everything; real readings wait
           - if:
               condition:
@@ -586,11 +774,22 @@ sensor:
     filters:
       - throttle_average: 1s   # 4 Hz logic on the device, 1 Hz to Home Assistant
 
-  # After the heat soak, seconds until it cools into the ready window; empty otherwise
+  # After the heat soak, seconds until the ready alert (it cools into the ready window, then
+  # the Hold at target); empty otherwise
   - platform: template
     id: ready_in
     name: Ready in
     icon: mdi:timer-sand
+    unit_of_measurement: s
+    device_class: duration
+    accuracy_decimals: 0
+    update_interval: never
+
+  # Heat soak coach: seconds over the soak line in this heat-up (or the last one)
+  - platform: template
+    id: soak_seconds
+    name: Time over soak line
+    icon: mdi:timer-fire
     unit_of_measurement: s
     device_class: duration
     accuracy_decimals: 0
@@ -622,6 +821,13 @@ sensor:
       - throttle_average: 1s
 
 binary_sensor:
+  # The sensor hasn't answered for 3 seconds. The firmware resets it by itself (see
+  # sensor_reset); this stays on until it answers again.
+  - platform: template
+    id: sensor_problem
+    name: Sensor not answering
+    device_class: problem
+
   # The surface reading has held within steady_band °C for steady_seconds: safe to take a
   # calibration point. The StickC Plus screen shows "Steady".
   - platform: template
@@ -710,8 +916,189 @@ text_sensor:
     icon: mdi:list-status
     update_interval: never
 
+  # Heat soak coach: Idle, Heating, Soaking, Stop torch, Soaked or Short soak
+  - platform: template
+    id: soak_text
+    name: Heat soak
+    icon: mdi:fire
+    update_interval: never
+
 # ---------- Logic ----------
 script:
+  # Every sound in one place, each kept short. A profile is one beep that is higher for
+  # each step up (Low, Medium, High), and a few effects mark the moments that matter.
+  # Buzzer off silences them all (except the blip that says it just went off), and Buzzer
+  # volume sets how loud. Something you pressed plays at once; a background sound (heating,
+  # cooled past target) doesn't cut off an alert that's still playing.
+  - id: play_sound
+    mode: queued
+    parameters:
+      sound: string
+    then:
+      - lambda: |-
+          struct Tune { const char *name; int rank; const char *rtttl; };
+          static const Tune tunes[] = {
+              // You pressed something (rank 3)
+              {"low", 3, "low:d=16,o=6,b=200:c"},
+              {"medium", 3, "medium:d=16,o=6,b=200:g"},
+              {"high", 3, "high:d=16,o=7,b=200:c"},
+              {"peek", 3, "peek:d=32,o=6,b=200:e"},
+              {"edit", 3, "edit:d=32,o=6,b=200:c,e,g"},
+              {"done", 3, "done:d=32,o=6,b=200:g,e"},
+              {"up", 3, "up:d=32,o=7,b=200:d"},
+              {"down", 3, "down:d=32,o=6,b=200:a"},
+              {"on", 3, "on:d=32,o=6,b=200:c,g"},
+              {"off", 3, "off:d=32,o=6,b=200:g,c"},
+              {"click", 3, "click:d=64,o=7,b=200:c"},
+              // Alerts (rank 2)
+              {"ready", 2, "ready:d=16,o=6,b=150:c,e,g,8c7,16p,g,4c7"},
+              {"stop", 2, "stop:d=16,o=7,b=200:e,p,e,p,8e"},
+              {"dunk", 2, "dunk:d=16,o=6,b=150:e,c,8p,e,c"},
+              {"error", 2, "error:d=16,o=5,b=160:c#6,c,8p,c#6,c"},
+              // Background (rank 1)
+              {"heat", 1, "heat:d=32,o=6,b=225:c,e,g"},
+              {"cooled", 1, "cooled:d=16,o=6,b=180:g,e,8c"},
+          };
+          const Tune *tune = nullptr;
+          for (const auto &t : tunes)
+            if (sound == t.name) tune = &t;
+          if (tune == nullptr) {
+            ESP_LOGW("sound", "No sound called %s", sound.c_str());
+            return;
+          }
+          if (!id(sound_on).state && sound != "off") return;
+          static int playing_rank = 0;
+          if (id(beeper).is_playing()) {
+            if (tune->rank < playing_rank) return;
+            id(beeper).stop();   // play() is ignored while something is playing
+          }
+          playing_rank = tune->rank;
+          id(beeper).play(tune->rtttl);
+  # ---------- Sensor reset ----------
+  # Now and then the MLX90614 stops answering (it no longer acknowledges its address) and
+  # stays that way until its power is cut. Restarting the ESP32 doesn't help, because the
+  # Grove port stays powered through a restart. The sensor_watch interval below runs this
+  # by itself; the Reset sensor button runs it by hand.
+  # 1. With cut_power, on a board that can switch the sensor's power (sensor_power_switch),
+  #    the sensor goes off for a second with its I2C lines held low, so it can't keep
+  #    itself alive through its pull-ups, then back on.
+  # 2. Always: an SMBus request (SCL low for over 1.44 ms) and a wake-up (SDA low for over
+  #    33 ms with SCL high), both from the MLX90614 datasheet, then the I2C driver's own bus
+  #    reset (nine clocks and a STOP), which also hands the pins back to the I2C hardware.
+  - id: sensor_reset
+    mode: single
+    parameters:
+      cut_power: bool
+    then:
+      - lambda: |-
+          id(sensor_resetting) = true;
+          id(mlx_sensor).stop_poller();
+          const bool cut = cut_power && ${sensor_power_switch};
+          ESP_LOGW("sensor", "Resetting the sensor: %s", cut ? "power off and on, then the bus" : "the bus");
+          const float n = id(sensor_resets).state;
+          id(sensor_resets).publish_state((std::isnan(n) ? 0 : n) + 1);
+      - if:
+          condition:
+            lambda: return cut_power && ${sensor_power_switch};
+          then:
+            - lambda: |-
+                // Both lines low, so the sensor can't run on through its pull-ups
+                gpio_config_t c{};
+                c.pin_bit_mask = (1ULL << ${sensor_sda}) | (1ULL << ${sensor_scl});
+                c.mode = GPIO_MODE_OUTPUT_OD;
+                c.pull_up_en = GPIO_PULLUP_DISABLE;
+                c.pull_down_en = GPIO_PULLDOWN_DISABLE;
+                c.intr_type = GPIO_INTR_DISABLE;
+                gpio_set_level((gpio_num_t) ${sensor_sda}, 0);
+                gpio_set_level((gpio_num_t) ${sensor_scl}, 0);
+                gpio_config(&c);
+            - script.execute: sensor_power_off
+            - delay: 500ms
+            - lambda: |-
+                // Did the cut reach the sensor? With its power off, the sensor board's own
+                // pull-ups drag both lines down against the ESP32's weak ones. If they stay
+                // high, the sensor still has power (on some boards USB feeds the port).
+                gpio_config_t c{};
+                c.pin_bit_mask = (1ULL << ${sensor_sda}) | (1ULL << ${sensor_scl});
+                c.mode = GPIO_MODE_INPUT;
+                c.pull_up_en = GPIO_PULLUP_ENABLE;
+                c.pull_down_en = GPIO_PULLDOWN_DISABLE;
+                c.intr_type = GPIO_INTR_DISABLE;
+                gpio_config(&c);
+                delayMicroseconds(500);
+                const bool powered = gpio_get_level((gpio_num_t) ${sensor_sda}) && gpio_get_level((gpio_num_t) ${sensor_scl});
+                id(sensor_cut_reached) = powered ? 0 : 1;
+                if (powered) ESP_LOGW("sensor", "The sensor still has power with its supply switched off");
+                else ESP_LOGI("sensor", "Sensor power is off");
+                c.mode = GPIO_MODE_OUTPUT_OD;
+                c.pull_up_en = GPIO_PULLUP_DISABLE;
+                gpio_set_level((gpio_num_t) ${sensor_sda}, 0);
+                gpio_set_level((gpio_num_t) ${sensor_scl}, 0);
+                gpio_config(&c);
+            - delay: 500ms
+            - lambda: |-
+                // Lines back up before the power, so the sensor starts in SMBus mode
+                gpio_set_level((gpio_num_t) ${sensor_sda}, 1);
+                gpio_set_level((gpio_num_t) ${sensor_scl}, 1);
+            - script.execute: sensor_power_on
+            - delay: 600ms   # its first reading is ready about 0.25 s after power-up
+      - lambda: |-
+          const auto sda = (gpio_num_t) ${sensor_sda}, scl = (gpio_num_t) ${sensor_scl};
+          gpio_config_t c{};
+          c.pin_bit_mask = (1ULL << ${sensor_sda}) | (1ULL << ${sensor_scl});
+          c.mode = GPIO_MODE_INPUT_OUTPUT_OD;
+          c.pull_up_en = GPIO_PULLUP_ENABLE;
+          c.pull_down_en = GPIO_PULLDOWN_DISABLE;
+          c.intr_type = GPIO_INTR_DISABLE;
+          gpio_set_level(sda, 1);
+          gpio_set_level(scl, 1);
+          gpio_config(&c);
+          delayMicroseconds(50);
+          if (!gpio_get_level(sda)) ESP_LOGW("sensor", "SDA is held low");
+          if (!gpio_get_level(scl)) ESP_LOGW("sensor", "SCL is held low");
+          gpio_set_level(scl, 0);   // SMBus request
+          delay(3);
+          gpio_set_level(scl, 1);
+          delayMicroseconds(50);
+          gpio_set_level(sda, 0);   // wake-up
+          delay(40);
+          gpio_set_level(sda, 1);
+          delayMicroseconds(50);
+          // The I2C driver's bus reset, on the sensor's bus (the device keeps which bus it's on
+          // to itself, hence the Peek)
+          struct Peek : i2c::I2CDevice {
+            static i2c::I2CBus *bus_of(i2c::I2CDevice *d) { return d->*(&Peek::bus_); }
+          };
+          auto *bus = static_cast<i2c::InternalI2CBus *>(Peek::bus_of(id(mlx_sensor)));
+          i2c_master_bus_handle_t handle = nullptr;
+          esp_err_t err = i2c_master_get_bus_handle((i2c_port_num_t) bus->get_port(), &handle);
+          if (err == ESP_OK) err = i2c_master_bus_reset(handle);
+          if (err != ESP_OK) ESP_LOGE("sensor", "I2C bus reset failed: %s", esp_err_to_name(err));
+      - delay: 50ms
+      - lambda: |-
+          id(sensor_last_try) = millis();
+          id(sensor_resetting) = false;
+          id(mlx_sensor).start_poller();
+
+  # The sensor still isn't answering dabwrong::SENSOR_ALERT_MS after it went quiet: once
+  # per outage, for an automation or the DabWrong alerts blueprint, with the error sound
+  - id: sensor_tell_ha
+    then:
+      - homeassistant.event:
+          event: esphome.dab_sensor
+          data:
+            resets: !lambda 'return to_string(id(sensor_tries));'
+      - lambda: id(play_sound).execute(std::string("error"));
+
+  # Switch the sensor's power. Nothing here: a board that can (sensor_power_switch: "true")
+  # replaces these two.
+  - id: sensor_power_off
+    then:
+      - lambda: ''
+  - id: sensor_power_on
+    then:
+      - lambda: ''
+
   - id: evaluate
     mode: restart
     then:
@@ -730,6 +1117,7 @@ script:
           static dabwrong::Memory mem;
           mem.zone = id(zone);
           mem.session_hot = id(session_hot);
+          const int prev = mem.zone;
           const auto out = dabwrong::evaluate(mem, id(surface_c), settings, millis());
           id(zone) = mem.zone;
           id(session_hot) = mem.session_hot;
@@ -739,6 +1127,12 @@ script:
           id(state_text).publish_state(dabwrong::zone_name(mem.zone));
           if (out.stop_flash) id(flash_until) = 0;
           if (out.ready_alert) id(ready_alert).execute();
+          // A rising chirp when a heat-up starts, a soft falling one when it cools out of the
+          // bottom of the ready window
+          else if (prev == dabwrong::ZONE_IDLE && mem.zone == dabwrong::ZONE_BELOW)
+            id(play_sound).execute(std::string("heat"));
+          else if ((prev == dabwrong::ZONE_READY || prev == dabwrong::ZONE_TOO_HOT) && mem.zone == dabwrong::ZONE_BELOW)
+            id(play_sound).execute(std::string("cooled"));
 
   - id: update_led
     mode: restart
@@ -809,11 +1203,9 @@ script:
           call.set_value(t);
           call.perform();
           id(profile_announce) = true;
-          if (id(sound_on).state) {
-            static const char *const pips[] = {"p1:d=32,o=6,b=200:c", "p2:d=32,o=6,b=200:c,p,c",
-                                               "p3:d=32,o=6,b=200:c,p,c,p,c"};
-            id(beeper).play(pips[p]);
-          }
+          // One beep, higher for each profile
+          static const char *const beeps[] = {"low", "medium", "high"};
+          id(play_sound).execute(std::string(beeps[p]));
       - if:
           condition:
             lambda: return id(profile_announce);
@@ -873,14 +1265,14 @@ script:
             id(profile_picked_ms) = now - 600000;   // past the scroll, straight to the dots
             id(profile_until) = now + ${dots_seconds} * 1000;
             ESP_LOGI("profile", "Finished editing the %s profile", dabwrong::profile_name(p));
-            if (id(sound_on).state) id(beeper).play("done:d=16,o=6,b=180:g,c");
+            id(play_sound).execute(std::string("done"));
           } else {
             id(edit_until) = now + dabwrong::EDIT_TIMEOUT_MS;
             id(edit_changed_ms) = now;
             id(profile_until) = 0;
             ESP_LOGI("profile", "Editing the %s profile: tap +5, double-tap -5, hold to finish",
                      dabwrong::profile_name(p));
-            if (id(sound_on).state) id(beeper).play("edit:d=16,o=6,b=180:c,e,g");
+            id(play_sound).execute(std::string("edit"));
           }
 
   # A tap (+5) or double tap (-5) while editing: change the profile's temperature setting
@@ -903,7 +1295,7 @@ script:
           id(edit_until) = now + dabwrong::EDIT_TIMEOUT_MS;
           id(edit_changed_ms) = now;
           ESP_LOGI("profile", "%s profile now %.0f °C", dabwrong::profile_name(p), t);
-          if (id(sound_on).state) id(beeper).play(delta > 0 ? "up:d=32,o=6,b=200:g" : "down:d=32,o=5,b=200:g");
+          id(play_sound).execute(std::string(delta > 0 ? "up" : "down"));
 
   - id: ready_alert
     mode: restart
@@ -917,16 +1309,7 @@ script:
           data:
             temperature: !lambda 'return to_string((int) id(surface_c));'
             demo: !lambda 'return id(demo_mode).state ? "true" : "false";'
-      - if:
-          condition:
-            switch.is_on: sound_on
-          then:
-            - if:
-                condition:
-                  rtttl.is_playing:
-                then:
-                  - rtttl.stop:
-            - rtttl.play: "ready:d=16,o=6,b=160:c,e,g,8c7,p,c,e,g,8c7"
+      - lambda: id(play_sound).execute(std::string("ready"));
 
   - id: dunk_alert
     mode: restart
@@ -939,16 +1322,20 @@ script:
           data:
             temperature: !lambda 'return to_string((int) id(surface_c));'
             demo: !lambda 'return id(demo_mode).state ? "true" : "false";'
-      - if:
-          condition:
-            switch.is_on: sound_on
-          then:
-            - if:
-                condition:
-                  rtttl.is_playing:
-                then:
-                  - rtttl.stop:
-            - rtttl.play: "dunk:d=8,o=5,b=140:g,p,g,p,g"
+      - lambda: id(play_sound).execute(std::string("dunk"));
+
+  # Heat soak coach: soaked long enough, stop the torch. The screen or grid shows it
+  # until the banger starts to cool.
+  - id: soak_alert
+    mode: restart
+    then:
+      - homeassistant.event:
+          event: esphome.dab_soaked
+          data:
+            temperature: !lambda 'return to_string((int) id(surface_c));'
+            seconds: !lambda 'return to_string(id(soak_secs));'
+            demo: !lambda 'return id(demo_mode).state ? "true" : "false";'
+      - lambda: id(play_sound).execute(std::string("stop"));
 
 # ---------- Demo mode ----------
 # Feeds a simulated banger into the same path as the sensor, 4 times a second, so the
@@ -960,6 +1347,49 @@ script:
 #   cool to room temperature (about 1.5 minutes, past the dunk temperature), rest (10 s).
 # It needs no sensor; with one fitted, its readings are ignored while demo is on.
 interval:
+  # The sensor watchdog: notices when the sensor stops answering, resets it (see
+  # sensor_reset), tries again more slowly each time it doesn't help, and tells Home
+  # Assistant (Sensor not answering, and the esphome.dab_sensor event)
+  - interval: 500ms
+    then:
+      - lambda: |-
+          if (!id(sensor_problem).has_state()) id(sensor_problem).publish_state(false);
+          if (!id(sensor_resets).has_state()) id(sensor_resets).publish_state(0);
+          if (id(sensor_resetting)) return;
+          const uint32_t now = millis();
+          const uint32_t quiet = now - id(sensor_last_ok);
+          if (quiet < dabwrong::SENSOR_QUIET_MS) {
+            if (id(sensor_silent)) {
+              ESP_LOGI("sensor", "The sensor is answering again, after %d reset(s)", id(sensor_tries));
+              id(sensor_silent) = false;
+              id(sensor_problem).publish_state(false);
+            }
+            id(sensor_tries) = 0;
+            id(sensor_told_ha) = false;
+            return;
+          }
+          if (!id(sensor_silent)) {
+            ESP_LOGW("sensor", "The sensor isn't answering");
+            id(sensor_silent) = true;
+            id(sensor_quiet_since) = now;
+            id(sensor_last_try) = now;
+            id(sensor_tries) = 0;
+            id(sensor_problem).publish_state(true);
+            if (!id(demo_mode).state && !std::isnan(id(surface_c))) {
+              id(surface_c) = NAN;
+              id(surface_temp).publish_state(NAN);
+              id(evaluate).execute();
+            }
+          }
+          if (!id(sensor_told_ha) && now - id(sensor_quiet_since) >= dabwrong::SENSOR_ALERT_MS) {
+            id(sensor_told_ha) = true;
+            id(sensor_tell_ha).execute();
+          }
+          const auto act = dabwrong::sensor_watch(quiet, now - id(sensor_last_try), id(sensor_tries), ${sensor_power_switch});
+          if (act == dabwrong::SensorAction::NONE) return;
+          id(sensor_tries) += 1;
+          id(sensor_reset).execute(act == dabwrong::SensorAction::RESET_WITH_POWER_CUT);
+
   # Reading steady and the sensor head's warming rate, once a second
   - interval: 1s
     then:
@@ -998,20 +1428,60 @@ interval:
           }
 
   # Once a second: how fast it's heating or cooling, and after the heat soak, how long until
-  # it cools into the ready window (the Ready in sensor; the screens show it too)
+  # the ready alert (the Ready in sensor; the screens show it too). The countdown fits the
+  # banger's cooling curve as it cools, starting from the cooling time learned from earlier
+  # sessions (dabwrong_logic.h, tested on real curves in tests/).
   - interval: 1s
     then:
       - lambda: |-
           static float last = NAN;
+          static dabwrong::Countdown countdown;
+          static int shown_before = -1;
           const float t = id(surface_c);
           id(trend) = dabwrong::next_trend(id(trend), t, last);
           last = t;
-          const float s = dabwrong::seconds_to_ready(t, id(target_temp).state, id(tolerance).state, id(trend));
-          const int shown = dabwrong::countdown_shown(s);
+          const auto out = dabwrong::countdown_step(countdown, t, id(trend), millis(), id(target_temp).state,
+                                                    id(tolerance).state, id(ready_hold).state, id(cool_tau).state,
+                                                    id(cool_sessions));
+          // A cool-down that reached the window teaches the banger's cooling time (not in demo mode)
+          if (out.learned && !id(demo_mode).state) {
+            const float tau = dabwrong::learn_cool_tau(id(cool_tau).state, id(cool_sessions), out.session_tau);
+            ESP_LOGI("countdown", "Cooled in %.0f s (cooling time); banger cooling time %.0f -> %.0f s",
+                     out.session_tau, id(cool_tau).state, tau);
+            id(cool_sessions) += 1;
+            auto call = id(cool_tau).make_call();
+            call.set_value(roundf(tau));
+            call.perform();
+          }
+          const int shown = dabwrong::countdown_steady(shown_before, dabwrong::countdown_shown(out.seconds));
+          shown_before = shown;
           if (shown < 0) {
             if (!std::isnan(id(ready_in).state)) id(ready_in).publish_state(NAN);
           } else if (id(ready_in).state != shown) {
             id(ready_in).publish_state(shown);
+          }
+
+          // Heat soak coach (dabwrong::soak_step, tested in tests/)
+          static dabwrong::SoakMemory soak;
+          bool cue = false;
+          if (id(soak_on).state) {
+            const dabwrong::SoakSettings ss{
+                id(target_temp).state, id(tolerance).state, id(soak_margin).state,
+                (uint32_t) (id(soak_time).state * 1000.0f), ${idle_below}, ${trend_band}, ${soak_ceiling},
+            };
+            cue = dabwrong::soak_step(soak, t, id(trend), id(at_limit), ss).stop_cue;
+          } else {
+            soak = dabwrong::SoakMemory{};
+          }
+          id(soak_phase) = soak.phase;
+          id(soak_secs) = (int) (soak.soaked_ms / 1000);
+          const char *name = dabwrong::soak_name(soak.phase);
+          if (!id(soak_text).has_state() || id(soak_text).state != name) id(soak_text).publish_state(name);
+          if (!id(soak_seconds).has_state() || id(soak_seconds).state != id(soak_secs))
+            id(soak_seconds).publish_state(id(soak_secs));
+          if (cue) {
+            ESP_LOGI("soak", "Soaked %d s over the soak line: stop the torch", id(soak_secs));
+            id(soak_alert).execute();
           }
 
   - interval: 250ms
@@ -1023,6 +1493,17 @@ interval:
             - lambda: |-
                 // The simulated curve is in dabwrong_logic.h (tested in tests/)
                 dabwrong::Demo d{id(demo_t), id(demo_phase), id(demo_phase_ms)};
+                // With the heat soak coach on, the torch stays on at the peak until the stop
+                // cue (up to 30 s more), as you would
+                static bool at_peak = false;
+                static uint32_t peak_since = 0;
+                if (d.phase != dabwrong::DEMO_PEAK) {
+                  at_peak = false;
+                } else {
+                  if (!at_peak) { at_peak = true; peak_since = millis(); }
+                  if (id(soak_on).state && id(soak_phase) <= dabwrong::SOAK_SOAKING && millis() - peak_since < 30000)
+                    d.phase_ms = millis() - std::min<uint32_t>(millis() - d.phase_ms, 3000);
+                }
                 dabwrong::demo_step(d, millis(), 0.25f, ${demo_room}, id(target_temp).state, id(tolerance).state,
                                     ${demo_overshoot});
                 id(demo_t) = d.t;

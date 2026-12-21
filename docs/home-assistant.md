@@ -10,6 +10,9 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | Ready window (plus or minus) | 2 to 30 °C | 8 °C | how close counts as ready |
 | Hold at target before ready | 0 to 15 s | 3 s | how long the reading has to stay in the ready window before it counts as Ready and the alert sounds, so a quick pass through doesn't count; 0 counts it at once |
 | Alert when | Cooling down, Heating up, Both | Cooling down | which direction triggers the ready alert |
+| Heat soak coach | on or off | on | says when to stop the torch once the banger has soaked long enough; see [usage](usage.md#heat-soak-coach) |
+| Soak above target | 0 to 100 °C | 40 °C | the soak line: how far past the target the banger has to be heated (never above 360 °C) |
+| Soak time | 0 to 60 s | 10 s | how long it has to stay over the soak line before the stop-torch cue; 0 cues as soon as it gets there |
 | Emissivity | 0.50 to 1.00 | 0.95 | surface correction for quartz; see calibration |
 | Temperature offset | −40 to 40 °C | 0 | added to every reading; see calibration |
 | Dunk alarm | on or off | off | alarm when the banger cools to cleaning temperature |
@@ -18,8 +21,11 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | Low profile, Medium profile, High profile | 90 to 370 °C | 230, 260 and 300 °C | the temperatures the button on the device picks from, also editable on the device by holding the button; see [usage](usage.md#the-button) |
 | LED alerts | on or off | on | the grid at all |
 | Buzzer | on or off | on | sound on the device, if a buzzer is fitted |
+| Buzzer volume | 10 to 100 % | 80 % | how loud the buzzer is |
+| Try a sound | select | | plays one of the device's sounds; see [usage](usage.md#sounds) |
 | Test alert | button | | plays the ready alert to check the grid, buzzer and automation |
 | Demo mode | on or off | off, and off after every restart | plays a simulated session in place of the sensor; see [usage](usage.md#demo-mode) |
+| Reset sensor | button | | resets the sensor by hand, the same way the device does by itself when the sensor stops answering (diagnostic); see [troubleshooting](troubleshooting.md#the-sensor-stops-answering) |
 
 ## Readouts
 
@@ -28,8 +34,12 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | Surface temperature | corrected banger temperature, once a second |
 | State | Idle, Below target, Ready or Too hot |
 | At target | on while Ready: inside the ready window, after the hold |
+| Heat soak | Idle, Heating, Soaking, Stop torch, Soaked or Short soak (cooled before the soak time was up) |
+| Time over soak line | seconds over the soak line in this heat-up, or the last one |
 | Sensor head too hot | on when the sensor body passes 70 °C |
 | Raw sensor reading | the uncorrected reading, for calibration (diagnostic) |
+| Sensor not answering | on when the sensor hasn't given a reading for 3 seconds; the device resets it by itself, and this turns off once it answers again |
+| Sensor resets | how many times the device has reset the sensor since it started (diagnostic) |
 
 ## Events
 
@@ -37,6 +47,8 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | --- | --- | --- |
 | `esphome.dab_ready` | the banger reaches the ready window in the chosen direction | `temperature`, `demo` |
 | `esphome.dab_dunk` | the banger cools to the dunk temperature after a session, once | `temperature`, `demo` |
+| `esphome.dab_sensor` | the sensor still isn't answering 30 seconds after it stopped, once each time | `resets` (how many resets it has tried so far) |
+| `esphome.dab_soaked` | the heat soak coach's stop-torch cue, once per heat-up | `temperature`, `seconds` (time over the soak line), `demo` |
 | `esphome.dab_profile` | a profile is picked, on the device or with Profile in Home Assistant, and sets the target | `profile` (Low, Medium or High), `target` |
 
 `demo` is `"true"` when the event came from [demo mode](usage.md#demo-mode), otherwise `"false"`. Add a condition on it to keep demo runs out of an automation.
@@ -90,14 +102,15 @@ Then Settings > Automations & scenes > Blueprints > DabWrong alerts > Create aut
 | Setting | What it does |
 | --- | --- |
 | DabWrong device | the DabWrong whose alerts this automation sends; only its events count, so two DabWrongs can each have their own |
-| Alert on | Ready, Dunk or both (default both). The dunk alert also needs Dunk alarm turned on for the device |
+| Alert on | Ready, Dunk and Sensor not answering (new automations get all three). The dunk alert also needs Dunk alarm turned on for the device. The sensor alert comes when the sensor is still silent 30 seconds after it stopped answering, so the device's own resets haven't fixed it |
 | Alert during demo mode | on (default): demo alerts come through with "(demo)" added. Off: they're skipped |
 | Phones | phones and tablets with the Home Assistant Companion app |
 | Other notify actions | any other notify action, typed in full, such as `notify.family` for a notify group |
 | Speakers and Text-to-speech engine | reads the message out on the speakers you pick; skipped without an engine |
 | Ready message, Dunk message | the text sent; `{temperature}` becomes the temperature in °C. Defaults: "Banger ready at {temperature} °C" and "Time to clean the banger at {temperature} °C" |
+| Sensor message | the text sent when the sensor isn't answering. Default: "DabWrong's sensor isn't answering. Check the cable, or turn the device off and on." |
 | Phone notification title | optional title on phone and notify alerts |
-| More actions | anything else to do on an alert, such as flashing a light. Templates can use `alert` (`ready` or `dunk`), `temperature`, `demo` and `message` |
+| More actions | anything else to do on an alert, such as flashing a light. Templates can use `alert` (`ready`, `dunk` or `sensor`), `temperature`, `demo` and `message` |
 
 Phones, notify actions, speakers and more actions run side by side, so if one of them fails, the automation's trace shows the error and the others still go out.
 
@@ -111,8 +124,9 @@ If you'd rather not use a blueprint, [homeassistant/automations.yaml](../homeass
 
 [homeassistant/dashboard.yaml](../homeassistant/dashboard.yaml) is a full DabWrong dashboard built from Home Assistant's own cards, so nothing needs installing. It works with every board. The main page is laid out in the order you use it:
 
-- **Now:** gauge, a green banner while it's ready, a Ready in countdown while it cools after a heat soak (newer firmware), state and target. A note shows while the device is offline, and a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI at its usual gain; the card works out the figure from your settings).
+- **Now:** gauge, a purple Soaked, stop the torch banner while the heat soak coach says so (newer firmware), a green banner while it's ready, a Ready in countdown while it cools after a heat soak (newer firmware), state and target. A note shows while the device is offline, and a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI at its usual gain; the card works out the figure from your settings).
 - **Target and profiles:** the target, the profile the device's button has picked (newer firmware; picking one here sets the target too), the Low, Medium and High temperatures the device's button picks, and Hold at target before ready (newer firmware), with a note when the target is close to what the sensor can read. That note shows above 275 °C; raise its `above` to about 360 if you've lowered the sensor chip's gain.
+- **Heat soak:** what the [heat soak coach](usage.md#heat-soak-coach) is doing, the seconds over the soak line, the soak line in °C for your target, and the coach's switch, Soak above target and Soak time (newer firmware; hidden without it).
 - **Alerts:** alert direction, ready window, buzzer, test alert and dunk alarm.
 - **Device:** a Calibrate button, the sensor chip's own temperature and how fast it's warming (newer firmware), then battery and charging (StickC Plus), brightness, the LEDs or screen, screen timeout, screen layout, flip screen and power off (StickC Plus), a Battery saving group with Dim screen after, Power off when idle, Wi-Fi power saving, the three screen-off savings and the battery and USB draw (StickC Plus, see [stickc-battery.md](stickc-battery.md)), and demo mode.
 - **Last hour:** the temperature against the target.

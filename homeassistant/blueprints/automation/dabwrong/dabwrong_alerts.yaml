@@ -4,8 +4,8 @@
 blueprint:
   name: DabWrong alerts
   description: >-
-    Sends an alert when your DabWrong banger is ready, and when it has cooled to
-    cleaning temperature (the dunk alarm). Pick your DabWrong, then any phones,
+    Sends an alert when your DabWrong banger is ready, when it has cooled to
+    cleaning temperature (the dunk alarm), and when its sensor stops answering. Pick your DabWrong, then any phones,
     notify actions and speakers to alert. In the messages, `{temperature}` becomes
     the banger's temperature in °C.
 
@@ -31,7 +31,7 @@ blueprint:
         alert_on:
           name: Alert on
           description: Which events send an alert. The dunk alert also needs Dunk alarm turned on for the device.
-          default: [ready, dunk]
+          default: [ready, dunk, sensor]
           selector:
             select:
               multiple: true
@@ -40,6 +40,8 @@ blueprint:
                   value: ready
                 - label: Dunk, when the banger cools to cleaning temperature
                   value: dunk
+                - label: Sensor not answering, when the device's own resets haven't brought it back in 30 seconds
+                  value: sensor
         demo_alerts:
           name: Alert during demo mode
           description: >-
@@ -112,6 +114,12 @@ blueprint:
           default: "Time to clean the banger at {temperature} °C"
           selector:
             text: {}
+        sensor_message:
+          name: Sensor message
+          description: Sent when the sensor isn't answering.
+          default: "DabWrong's sensor isn't answering. Check the cable, or turn the device off and on."
+          selector:
+            text: {}
         notification_title:
           name: Phone notification title
           description: Leave empty for no title.
@@ -128,7 +136,7 @@ blueprint:
           name: More actions
           description: >-
             Anything else to do on an alert, such as flashing a light. These
-            variables are available in templates: `alert` (ready or dunk),
+            variables are available in templates: `alert` (ready, dunk or sensor),
             `temperature`, `demo` (true or false) and `message`.
           default: []
           selector:
@@ -148,6 +156,11 @@ triggers:
     event_data:
       device_id: !input dabwrong_device
     id: dunk
+  - trigger: event
+    event_type: esphome.dab_sensor
+    event_data:
+      device_id: !input dabwrong_device
+    id: sensor
 
 variables:
   alert_on: !input alert_on
@@ -158,12 +171,13 @@ variables:
   tts_engine: !input tts_engine
   ready_message: !input ready_message
   dunk_message: !input dunk_message
+  sensor_message: !input sensor_message
   notification_title: !input notification_title
   alert: "{{ trigger.id }}"
   temperature: "{{ trigger.event.data.temperature | default('?') }}"
   demo: "{{ trigger.event.data.demo | default('false') | string | lower == 'true' }}"
   message: >-
-    {% set text = ready_message if alert == 'ready' else dunk_message %}
+    {% set text = ready_message if alert == 'ready' else dunk_message if alert == 'dunk' else sensor_message %}
     {{ text | replace('{temperature}', temperature | string) }}{{ ' (demo)' if demo else '' }}
   notify_data: >-
     {{ dict(message=message, title=notification_title) if notification_title | length > 0
