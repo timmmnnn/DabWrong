@@ -16,7 +16,11 @@
 # homeassistant/dashboard.yaml. Full steps: docs/placement-and-calibration.md
 #
 # Entity ids assume the device keeps the firmware's friendly name "DabWrong".
-# If yours differ, search and replace "dabwrong_" here and in the dashboard.
+# More than one DabWrong: the points are shared, and each capture says whose they are
+# (input_text.dabwrong_cal_device, the device's entity id prefix such as "dabwrong" or
+# "dabwrong_stickc"). The Apply buttons then set that device. Capturing on another
+# device clears the old points first. Add the other device's Emissivity and Temperature
+# offset to the trigger list below so the result updates when they change.
 
 # ---------- Points ----------
 # Reference: what your IR gun or thermocouple read. 0 means the point is empty.
@@ -96,16 +100,31 @@ input_number:
     step: 0.1
     mode: box
 
+# Whose points these are: the entity id prefix of the device they came from, without
+# the trailing _. Set by the capture script; empty means "dabwrong".
+input_text:
+  dabwrong_cal_device:
+    name: DabWrong calibration device
+    icon: mdi:thermometer-probe
+    max: 64
+
 # ---------- The working-out ----------
 # Uses the same emissivity correction as the firmware, applied to the raw readings
-# you captured, so the result doesn't depend on what the offset or emissivity were
-# set to when you took the points.
+# you captured, so the result doesn't depend on what the settings were when you took
+# the points. A point is used once it has a reference and a capture; a room
+# temperature point counts as much as a hot one.
 #
-# - One point, or points that agree: offset = average of (reference - DabWrong).
-# - Two or three points at least 40 °C apart whose gap changes with heat by more
-#   than 3 °C: it tries every emissivity from 0.50 to 1.00 in the firmware's
-#   0.01 steps, picks the one that makes the gaps most even, and suggests that
-#   emissivity with its matching offset.
+# - A point taken at the sensor's limit (raw 277 °C or more) isn't a real reading,
+#   so it is left out. If every point is like that, the status is Retake points.
+# - One point, or points less than 40 °C apart: offset = average of
+#   (reference - DabWrong).
+# - Firmware with a Temperature gain setting, and two or three points at least 40 °C
+#   apart: a straight-line fit (least squares) of reference against the corrected
+#   reading gives a gain and an offset, so it reads right when hot and stays sensible
+#   at room temperature. Shown = gain x corrected reading + offset.
+# - Firmware without gain: when the gap changes with heat by more than 3 °C, it tries
+#   every emissivity from 0.50 to 1.00 and suggests the one that makes the gaps most
+#   even, with its matching offset.
 template:
   - triggers:
       - trigger: homeassistant
@@ -124,8 +143,10 @@ template:
           - input_number.dabwrong_cal_head_1
           - input_number.dabwrong_cal_head_2
           - input_number.dabwrong_cal_head_3
+          - input_text.dabwrong_cal_device
           - number.dabwrong_emissivity
           - number.dabwrong_temperature_offset
+          - number.dabwrong_temperature_gain
     actions:
       - variables:
           cal: >-
@@ -135,37 +156,71 @@ template:
               {%- set t4 = (tm ** 4 - (1 - e) * ta ** 4) / e -%}
               {{- (t4 ** 0.25 - 273.15) if (e < 0.999 and t4 > 0) else raw -}}
             {%- endmacro -%}
-            {%- macro fit(pts, e) -%}
+            {%- macro fit(pts, e, g) -%}
               {%- set ns = namespace(gaps=[]) -%}
               {%- for p in pts -%}
-                {%- set ns.gaps = ns.gaps + [p.ref - (corr(p.raw, p.head, e) | float)] -%}
+                {%- set ns.gaps = ns.gaps + [p.ref - g * (corr(p.raw, p.head, e) | float)] -%}
               {%- endfor -%}
               {{- {'mean': (ns.gaps | sum) / (ns.gaps | count),
-                   'spread': (ns.gaps | max) - (ns.gaps | min),
-                   'gaps': ns.gaps} | to_json -}}
+                   'spread': (ns.gaps | max) - (ns.gaps | min)} | to_json -}}
             {%- endmacro -%}
-            {%- set e_now = states('number.dabwrong_emissivity') | float(0.95) -%}
-            {%- set off_now = states('number.dabwrong_temperature_offset') | float(0) -%}
-            {%- set ns = namespace(pts=[]) -%}
+            {%- set d = states('input_text.dabwrong_cal_device') | trim -%}
+            {%- set dev = d if d and d not in ['unknown', 'unavailable'] else 'dabwrong' -%}
+            {%- set e_now = states('number.' ~ dev ~ '_emissivity') | float(0.95) -%}
+            {%- set off_now = states('number.' ~ dev ~ '_temperature_offset') | float(0) -%}
+            {%- set g_ent = 'number.' ~ dev ~ '_temperature_gain' -%}
+            {%- set has_gain = states(g_ent) | is_number -%}
+            {%- set g_now = states(g_ent) | float(1) -%}
+            {%- set g_min = state_attr(g_ent, 'min') | float(0.8) -%}
+            {%- set g_max = state_attr(g_ent, 'max') | float(1.2) -%}
+            {%- set ns = namespace(pts=[], capped=[]) -%}
             {%- for i in [1, 2, 3] -%}
               {%- set ref = states('input_number.dabwrong_cal_reference_' ~ i) | float(0) -%}
               {%- set raw = states('input_number.dabwrong_cal_raw_' ~ i) | float(0) -%}
               {%- set head = states('input_number.dabwrong_cal_head_' ~ i) | float(25) -%}
-              {%- if ref >= 40 and raw >= 40 -%}
-                {%- set ns.pts = ns.pts + [{'point': i, 'ref': ref, 'raw': raw, 'head': head}] -%}
+              {%- if ref != 0 and raw != 0 -%}
+                {%- if raw >= 277 -%}
+                  {%- set ns.capped = ns.capped + [i] -%}
+                {%- else -%}
+                  {%- set ns.pts = ns.pts + [{'point': i, 'ref': ref, 'raw': raw, 'head': head}] -%}
+                {%- endif -%}
               {%- endif -%}
             {%- endfor -%}
             {%- set n = ns.pts | count -%}
+            {%- set capped_note = ("Point " ~ (ns.capped | join(" and ")) ~ " was taken at the sensor's limit, so it is left out. ") if ns.capped else '' -%}
             {%- if n == 0 -%}
-              {{ {'status': 'No points yet', 'points': 0} }}
+              {{ {'status': 'Retake points' if ns.capped else 'No points yet', 'points': 0, 'device': dev,
+                  'has_gain': has_gain, 'rows': [], 'note': capped_note ~ ('Retake it a little cooler.' if ns.capped else '')} | to_json }}
             {%- else -%}
               {%- set refs = ns.pts | map(attribute='ref') | list -%}
               {%- set span = (refs | max) - (refs | min) -%}
-              {%- set now = fit(ns.pts, e_now) | from_json -%}
+              {%- set now = fit(ns.pts, e_now, g_now) | from_json -%}
+              {%- set offset_now = [[(now.mean * 2) | round(0) / 2, -40] | max, 40] | min -%}
+              {#- Two or more points 40 °C apart: fit a straight line, gain and offset (least squares) -#}
+              {%- set lin = namespace(g=g_now, b=offset_now, spread=now.spread) -%}
+              {%- set two_point = has_gain and n >= 2 and span >= 40 -%}
+              {%- if two_point -%}
+                {%- set xs = namespace(v=[]) -%}
+                {%- for p in ns.pts -%}{%- set xs.v = xs.v + [corr(p.raw, p.head, e_now) | float] -%}{%- endfor -%}
+                {%- set mx = (xs.v | sum) / n -%}
+                {%- set my = (refs | sum) / n -%}
+                {%- set acc = namespace(sxy=0, sxx=0) -%}
+                {%- for k in range(n) -%}
+                  {%- set acc.sxy = acc.sxy + (xs.v[k] - mx) * (refs[k] - my) -%}
+                  {%- set acc.sxx = acc.sxx + (xs.v[k] - mx) ** 2 -%}
+                {%- endfor -%}
+                {%- set g_fit = [[(acc.sxy / acc.sxx) | round(3), g_min] | max, g_max] | min if acc.sxx > 0 else g_now -%}
+                {%- set r = fit(ns.pts, e_now, g_fit) | from_json -%}
+                {%- set lin.g = g_fit -%}
+                {%- set lin.b = [[(r.mean * 2) | round(0) / 2, -40] | max, 40] | min -%}
+                {%- set lin.spread = r.spread -%}
+              {%- endif -%}
+              {%- set suggest_gain = two_point and ((lin.g - g_now) | abs >= 0.002 or (lin.b - off_now) | abs >= 0.25) -%}
+              {#- Without a gain setting (older firmware): try emissivity for points whose gap changes with heat -#}
               {%- set best = namespace(e=e_now, spread=now.spread, mean=now.mean) -%}
-              {%- if n >= 2 and span >= 40 -%}
+              {%- if not has_gain and n >= 2 and span >= 40 -%}
                 {%- for k in range(50, 101) -%}
-                  {%- set r = fit(ns.pts, k / 100) | from_json -%}
+                  {%- set r = fit(ns.pts, k / 100, 1) | from_json -%}
                   {%- if r.spread < best.spread - 0.05 -%}
                     {%- set best.e = k / 100 -%}
                     {%- set best.spread = r.spread -%}
@@ -173,43 +228,50 @@ template:
                   {%- endif -%}
                 {%- endfor -%}
               {%- endif -%}
-              {%- set offset_now = [[(now.mean * 2) | round(0) / 2, -40] | max, 40] | min -%}
               {%- set offset_fit = [[(best.mean * 2) | round(0) / 2, -40] | max, 40] | min -%}
-              {%- set suggest_e = n >= 2 and span >= 40 and now.spread > 3
+              {%- set suggest_e = not has_gain and n >= 2 and span >= 40 and now.spread > 3
                     and (best.e - e_now) | abs >= 0.005 and best.spread < now.spread - 1 -%}
               {%- set ns2 = namespace(rows=[]) -%}
               {%- for p in ns.pts -%}
-                {%- set shows = (corr(p.raw, p.head, e_now) | float) + off_now -%}
+                {%- set x = corr(p.raw, p.head, e_now) | float -%}
+                {%- set shows = g_now * x + off_now -%}
+                {%- set after = (lin.g * x + lin.b) if suggest_gain else (g_now * x + offset_now) -%}
                 {%- set ns2.rows = ns2.rows + [{'point': p.point, 'reference': p.ref | round(1),
-                    'dabwrong': shows | round(1), 'gap': (p.ref - shows) | round(1) + 0}] -%}
+                    'dabwrong': shows | round(1), 'gap': (p.ref - shows) | round(1) + 0,
+                    'after': after | round(1)}] -%}
               {%- endfor -%}
-              {%- if suggest_e -%}
+              {%- if suggest_gain -%}
+                {%- set status = 'Gain and offset change suggested' -%}
+              {%- elif suggest_e -%}
                 {%- set status = 'Emissivity change suggested' -%}
-              {%- elif (offset_now - off_now) | abs < 0.25 -%}
+              {%- elif two_point or (offset_now - off_now) | abs < 0.25 -%}
                 {%- set status = 'Settings match' -%}
               {%- else -%}
                 {%- set status = 'Offset change suggested' -%}
               {%- endif -%}
-              {%- if n >= 2 and span < 40 -%}
-                {%- set note = 'Your points are less than 40 °C apart, too close to judge emissivity. Take another point at least 40 °C away to check it.' -%}
-                {%- if now.spread > 8 -%}
-                  {%- set note = note ~ ' They also disagree by ' ~ (now.spread | round(1)) ~ ' °C, so check the aim and retake them.' -%}
-                {%- endif -%}
+              {%- if n == 1 -%}
+                {%- set note = 'One point sets the offset only. Add a point at least 40 °C away, such as one at room temperature, to fit the gain too.' if has_gain else '' -%}
+              {%- elif n >= 2 and span < 40 -%}
+                {%- set note = 'Your points are less than 40 °C apart, too close to fit a line. Take another point at least 40 °C away.' -%}
+              {%- elif two_point and lin.spread > 8 -%}
+                {%- set note = 'Even the best line leaves the points ' ~ (lin.spread | round(1)) ~ ' °C apart. Let the banger settle for a minute at each point, check the aim, and retake the odd one out.' -%}
               {%- elif suggest_e and best.spread > 8 -%}
                 {%- set note = 'Even the best emissivity leaves the points ' ~ (best.spread | round(1)) ~ ' °C apart. Check the aim of both instruments and retake the points.' -%}
-              {%- elif n >= 2 and not suggest_e and now.spread > 3 -%}
+              {%- elif not has_gain and n >= 2 and not suggest_e and now.spread > 3 -%}
                 {%- set note = 'The points are ' ~ (now.spread | round(1)) ~ ' °C apart and no emissivity makes them agree better. Check the aim and retake the odd one out.' -%}
               {%- else -%}
                 {%- set note = '' -%}
               {%- endif -%}
-              {{ {'status': status, 'points': n, 'span': span | round(1),
+              {{ {'status': status, 'points': n, 'span': span | round(1), 'device': dev,
+                  'has_gain': has_gain, 'gain_now': g_now, 'gain_suggested': lin.g,
+                  'offset_with_gain': lin.b, 'spread_with_gain': lin.spread | round(1),
                   'emissivity_now': e_now, 'offset_now': off_now,
                   'offset_suggested': offset_now, 'spread_now': now.spread | round(1),
                   'suggest_emissivity': suggest_e,
                   'emissivity_suggested': best.e if suggest_e else e_now,
                   'offset_with_emissivity': offset_fit if suggest_e else offset_now,
                   'spread_with_emissivity': best.spread | round(1),
-                  'rows': ns2.rows, 'note': note} }}
+                  'rows': ns2.rows, 'note': capped_note ~ note} | to_json }}
             {%- endif -%}
     sensor:
       - name: DabWrong calibration
@@ -217,6 +279,12 @@ template:
         icon: mdi:ruler
         state: "{{ cal.status }}"
         attributes:
+          device: "{{ cal.device | default('dabwrong') }}"
+          has_gain: "{{ cal.has_gain | default(false) }}"
+          gain_now: "{{ cal.gain_now | default(none) }}"
+          gain_suggested: "{{ cal.gain_suggested | default(none) }}"
+          offset_with_gain: "{{ cal.offset_with_gain | default(none) }}"
+          gap_spread_with_gain: "{{ cal.spread_with_gain | default(none) }}"
           points: "{{ cal.points }}"
           temperature_span: "{{ cal.span | default(0) }}"
           emissivity_now: "{{ cal.emissivity_now | default(none) }}"
@@ -234,7 +302,9 @@ template:
 script:
   dabwrong_cal_capture:
     alias: DabWrong calibration capture
-    description: Stores DabWrong's raw reading and sensor head temperature for one point.
+    description: >-
+      Stores a DabWrong's raw reading and sensor head temperature for one point. Points from
+      another device are cleared first.
     icon: mdi:camera-timer
     mode: queued
     fields:
@@ -248,16 +318,54 @@ script:
             min: 1
             max: 3
             mode: box
+      device:
+        name: Device
+        description: The device's entity id prefix, without the trailing _
+        default: dabwrong
+        selector:
+          text: {}
     sequence:
       - variables:
-          raw: "{{ states('sensor.dabwrong_raw_sensor_reading') }}"
-          head: "{{ states('sensor.dabwrong_sensor_head_temperature') }}"
+          dev: "{{ device | default('dabwrong', true) | trim }}"
+          raw: "{{ states('sensor.' ~ dev ~ '_raw_sensor_reading') }}"
+          head: "{{ states('sensor.' ~ dev ~ '_sensor_head_temperature') }}"
+          stored: "{{ states('input_text.dabwrong_cal_device') | trim }}"
       - if:
           - condition: template
             value_template: "{{ not (raw | is_number and head | is_number) }}"
         then:
           - stop: DabWrong isn't reporting a reading. Check it's online.
             error: true
+      # The sensor's raw reading stops at about 280 °C (about 280 °C on the banger at the
+      # chip's usual gain, more with it lowered), so a reading up there isn't the real one
+      - if:
+          - condition: template
+            value_template: "{{ raw | float >= 277 or is_state('binary_sensor.' ~ dev ~ '_reading_at_sensor_limit', 'on') }}"
+        then:
+          - stop: The reading is at the sensor's limit. Let the banger cool a little, then capture.
+            error: true
+      # Newer firmware says when the reading has settled; older firmware has no Reading steady
+      - if:
+          - condition: template
+            value_template: "{{ is_state('binary_sensor.' ~ dev ~ '_reading_steady', 'off') }}"
+        then:
+          - stop: The reading is still changing. Wait until it holds steady, then capture.
+            error: true
+      # Points from another device don't mix with this one's
+      - if:
+          - condition: template
+            value_template: "{{ (stored or 'dabwrong') != dev }}"
+        then:
+          - action: script.dabwrong_cal_clear
+      - if:
+          - condition: template
+            value_template: "{{ stored != dev }}"
+        then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.dabwrong_cal_device
+            data:
+              value: "{{ dev }}"
       - action: input_number.set_value
         target:
           entity_id: "input_number.dabwrong_cal_raw_{{ point | int }}"
@@ -277,15 +385,55 @@ script:
     sequence:
       - variables:
           offset: "{{ state_attr('sensor.dabwrong_calibration', 'offset_suggested') }}"
+          dev: "{{ state_attr('sensor.dabwrong_calibration', 'device') or 'dabwrong' }}"
       - if:
           - condition: template
             value_template: "{{ not offset | is_number }}"
         then:
           - stop: There's no calibration point to work from yet.
             error: true
+      - if:
+          - condition: state
+            entity_id: sensor.dabwrong_calibration
+            state: Retake points
+        then:
+          - stop: A point was taken at the sensor's limit. Clear the points and retake them.
+            error: true
       - action: number.set_value
         target:
-          entity_id: number.dabwrong_temperature_offset
+          entity_id: "number.{{ dev }}_temperature_offset"
+        data:
+          value: "{{ offset }}"
+
+  dabwrong_cal_apply_gain:
+    alias: DabWrong calibration apply gain and offset
+    description: Sets the gain and offset fitted from two or more points on the points' device.
+    icon: mdi:chart-line-variant
+    mode: single
+    sequence:
+      - variables:
+          gain: "{{ state_attr('sensor.dabwrong_calibration', 'gain_suggested') }}"
+          offset: "{{ state_attr('sensor.dabwrong_calibration', 'offset_with_gain') }}"
+          dev: "{{ state_attr('sensor.dabwrong_calibration', 'device') or 'dabwrong' }}"
+      - if:
+          - condition: not
+            conditions:
+              - condition: state
+                entity_id: sensor.dabwrong_calibration
+                state: Gain and offset change suggested
+        then:
+          - stop: >-
+              There's no gain change to apply. It needs two points at least 40 °C apart
+              and firmware with a Temperature gain setting.
+            error: true
+      - action: number.set_value
+        target:
+          entity_id: "number.{{ dev }}_temperature_gain"
+        data:
+          value: "{{ gain }}"
+      - action: number.set_value
+        target:
+          entity_id: "number.{{ dev }}_temperature_offset"
         data:
           value: "{{ offset }}"
 
@@ -300,20 +448,28 @@ script:
           suggest: "{{ state_attr('sensor.dabwrong_calibration', 'suggest_emissivity') }}"
           emissivity: "{{ state_attr('sensor.dabwrong_calibration', 'emissivity_suggested') }}"
           offset: "{{ state_attr('sensor.dabwrong_calibration', 'offset_with_emissivity') }}"
+          dev: "{{ state_attr('sensor.dabwrong_calibration', 'device') or 'dabwrong' }}"
       - if:
           - condition: template
             value_template: "{{ not (suggest is true and emissivity | is_number and offset | is_number) }}"
         then:
           - stop: There's no emissivity change to apply.
             error: true
+      - if:
+          - condition: state
+            entity_id: sensor.dabwrong_calibration
+            state: Retake points
+        then:
+          - stop: A point was taken at the sensor's limit. Clear the points and retake them.
+            error: true
       - action: number.set_value
         target:
-          entity_id: number.dabwrong_emissivity
+          entity_id: "number.{{ dev }}_emissivity"
         data:
           value: "{{ emissivity }}"
       - action: number.set_value
         target:
-          entity_id: number.dabwrong_temperature_offset
+          entity_id: "number.{{ dev }}_temperature_offset"
         data:
           value: "{{ offset }}"
 
