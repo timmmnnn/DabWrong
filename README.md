@@ -102,7 +102,7 @@ It's the same firmware underneath, with the same device name and entities, so th
 ## Got an M5StickC Plus?
 
 <p align="center">
-  <img src="docs/images/stickc-stand.png" alt="An orange M5StickC Plus leaning back in a black printed stand, its screen full green at 260 degrees. Beside it a square tower holds the sensor under a blue drip hood, aimed up at the floor of a quartz banger on a glass rig" width="100%">
+  <img src="docs/images/stickc-stand.png" alt="An orange M5StickC Plus leaning back in a black printed stand, its screen at 260 degrees with the glass full, green at the bottom fading through amber to red at the top. Beside it a square tower holds the sensor under a blue drip hood, aimed up at the floor of a quartz banger on a glass rig" width="100%">
 </p>
 
 <p align="center"><sub>Render of the StickC stand. The stand hasn't been printed yet, and the StickC, sensor and rig are stand-ins.</sub></p>
