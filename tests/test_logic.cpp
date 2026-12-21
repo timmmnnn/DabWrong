@@ -740,6 +740,25 @@ TEST(household_emissivity_swaps_quartz_for_the_surface) {
   CHECK_NEAR(household_emissivity(0.53f, NAN), 0.53f, 1e-6f);
 }
 
+TEST(household_emissivity_edits_by_hundredths_inside_its_range) {
+  CHECK_NEAR(adjust_household_emissivity(0.95f, PROFILE_STEP), 0.96f, 1e-6f);
+  CHECK_NEAR(adjust_household_emissivity(0.95f, -PROFILE_STEP), 0.94f, 1e-6f);
+  CHECK_NEAR(adjust_household_emissivity(1.00f, PROFILE_STEP), 1.00f, 1e-6f);
+  CHECK_NEAR(adjust_household_emissivity(0.50f, -PROFILE_STEP), 0.50f, 1e-6f);
+  CHECK(std::isnan(adjust_household_emissivity(NAN, PROFILE_STEP)));
+  // Forty taps up and forty down land back where they started, on whole hundredths
+  float e = 0.95f;
+  for (int i = 0; i < 40; i++) e = adjust_household_emissivity(e, -1);
+  CHECK_NEAR(e, 0.55f, 1e-6f);
+  for (int i = 0; i < 40; i++) e = adjust_household_emissivity(e, 1);
+  CHECK_NEAR(e, 0.95f, 1e-6f);
+  // A value between hundredths snaps onto them
+  CHECK_NEAR(adjust_household_emissivity(0.953f, 1), 0.96f, 1e-6f);
+  CHECK_EQ(emissivity_hundredths(0.95f), 95);
+  CHECK_EQ(emissivity_hundredths(1.0f), 100);
+  CHECK_EQ(emissivity_hundredths(NAN), 0);
+}
+
 TEST(household_reads_skin_the_same_whichever_sensor_gain) {
   // A surface at 36 °C in a 21 °C room with emissivity 0.95. The full-gain sensor sees
   // e x (T^4 - Ta^4); the half-gain one sees half that, which its calibration (0.53 on
