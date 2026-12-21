@@ -13,20 +13,27 @@
 # Not for the StickC Plus2 (no AXP192, different power and buzzer pins).
 #
 # On this board:
-#   Button A (the big M5 button under the screen) works like the Atom's face button:
-#     a click picks the next profile and makes it the target, hold 1-3 s edits it.
+#   Button A (the big M5 button under the screen) works like the Atom's face button,
+#     except that the first click only shows the profile in use ("Press again to change");
+#     clicks while it's on show pick the next profile and make it the target. Hold 1-3 s
+#     to edit the profile.
 #   Button B (on the right side) turns the buzzer on or off at once. The Buzzer switch in
 #     Home Assistant does the same, and the screen shows "Muted" while it's off.
-#   The power button (on the left side) turns it off when held about 4 seconds, and on
-#     with a short press. Power off in Home Assistant turns it off too.
+#   The power button (on the left side): a short press shows the next screen layout, or only wakes the screen if it's dark. Held about 4 seconds it
+#     turns the StickC off, and a short press turns it on. Power off in Home Assistant
+#     turns it off too.
+#   Screen layout   Glass (fills up to the target), Ring (a gauge round the temperature
+#                   that fills up to the target), Graph (the last two minutes, with the
+#                   ready window marked), or Glass minimal and Ring minimal (only the
+#                   colours and the temperature); kept after a restart.
 #   LED alerts      screen on or off
 #   LED brightness  screen brightness (100% is the brightest M5Stack allows)
 #   Screen timeout  the screen goes dark after this many minutes with nothing happening
 #                   (no button, below 60 °C, no alert); any button or heat wakes it.
 #                   0 keeps it on.
 #   Flip screen     turns the screen 180°, the same as holding button B; kept after a restart.
-#   Battery, Battery voltage, Charging, Screen timeout, Flip screen and Power off are
-#   extra entities only this board has.
+#   Battery, Battery voltage, Charging, Screen timeout, Screen layout, Flip screen and
+#   Power off are extra entities only this board has.
 # Battery life (see docs/stickc-battery.md), settings only this board has:
 #   USB current, Battery current   what it draws, averaged over 10 s (diagnostic)
 #   Wi-Fi power saving             Light (ESPHome's default) or High
@@ -82,6 +89,10 @@ esphome:
             axp->write_byte(0x39, 0xFC);        // battery temperature protection
             axp->write_byte(0x35, 0xA2);        // charge the clock's backup cell
             axp->write_byte(0x32, 0x46);        // battery detection on
+            uint8_t irq_en = 0;
+            axp->read_byte(0x42, &irq_en);
+            axp->write_byte(0x42, irq_en | 0x03);   // flag power key presses, short and long
+            axp->write_byte(0x46, 0x03);            // forget the press that turned it on
 
 esp32:
   board: m5stick-c   # ESP32-PICO-D4
@@ -299,6 +310,48 @@ script:
 
   # Turn the screen 180° (button B held, or Flip screen in Home Assistant). Kept after a
   # restart.
+  # Button A on this board: the first click shows the profile in use and changes nothing;
+  # clicks while it's on show move to the next profile. Otherwise the same as dabwrong.yaml.
+  - id: !remove button_click
+  - id: button_click
+    mode: queued
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          if ((int32_t) (id(press_ignore_until) - now) > 0) return;
+          if ((int32_t) (id(edit_until) - now) > 0) {
+            id(edit_step).execute(dabwrong::PROFILE_STEP);
+            return;
+          }
+          const bool ready_flash = (int32_t) (id(flash_until) - now) > 0;
+          const bool dunk_flash = (int32_t) (id(dunk_until) - now) > 0;
+          if (dabwrong::click_silences(ready_flash, dunk_flash)) {
+            id(flash_until) = 0;
+            id(dunk_until) = 0;
+            id(beeper).stop();
+            return;
+          }
+          if (id(profile_sel) >= 0 && (int32_t) (id(profile_until) - now) <= 0) {
+            id(profile_picked_ms) = now - 600000;   // no scrolling, just the profile
+            id(profile_until) = now + 4000;
+            id(peek_until) = id(profile_until);
+            if (id(sound_on).state) id(beeper).play("peek:d=32,o=6,b=200:c");
+            return;
+          }
+          id(select_profile).execute(dabwrong::next_profile(id(profile_sel)));
+
+  # The power button: the next screen layout, kept after a restart
+  - id: next_layout
+    mode: queued
+    then:
+      - lambda: |-
+          const size_t n = id(screen_layout).size();
+          const size_t i = (id(screen_layout).active_index().value_or(0) + 1) % n;
+          auto call = id(screen_layout).make_call();
+          call.set_index(i);
+          call.perform();
+          if (id(sound_on).state) id(beeper).play("lay:d=32,o=7,b=200:c");
+
   - id: flip_screen
     mode: queued
     then:
@@ -322,6 +375,17 @@ script:
           if (id(screen).get_rotation() != rot) id(screen).set_rotation(rot);
 
 globals:
+  - id: peek_until         # the first click of button A: the profile on show until then
+    type: uint32_t
+    initial_value: '0'
+  - id: layout_name_until  # millis() until which the top line names the new layout
+    type: uint32_t
+    initial_value: '0'
+  - id: temp_history       # the last 120 readings, one a second, for the Graph layout
+    type: std::vector<float>
+  - id: temp_history_next
+    type: int
+    initial_value: '0'
   - id: toast_until        # millis() until which the screen shows a short message
     type: uint32_t
     initial_value: '0'
@@ -405,6 +469,26 @@ number:
     entity_category: config
 
 select:
+  # Which screen layout to show; the power button on the left moves to the next one
+  - platform: template
+    id: screen_layout
+    name: Screen layout
+    icon: mdi:view-carousel-outline
+    options:
+      - Glass
+      - Glass minimal
+      - Ring
+      - Ring minimal
+      - Graph
+    initial_option: Glass
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    on_value:
+      - lambda: |-
+          id(layout_name_until) = millis() + 1200;
+          id(last_activity) = millis();
+
   - platform: template
     id: wifi_saving
     name: Wi-Fi power saving
@@ -531,6 +615,31 @@ sensor:
     update_interval: never
 
 interval:
+  # The power button on the left: a short press shows the next screen layout, or only wakes
+  # the screen if it's dark. The AXP192 flags each press; holding it 4 s still turns the
+  # StickC off, which the AXP192 does by itself.
+  - interval: 100ms
+    then:
+      - lambda: |-
+          auto *axp = id(axp192);
+          if (axp == nullptr) return;
+          uint8_t irq = 0;
+          if (!axp->read_byte(0x46, &irq) || (irq & 0x03) == 0) return;
+          axp->write_byte(0x46, irq & 0x03);   // writing 1 clears the flag
+          if (!(irq & 0x02)) return;           // a hold of a second or more: nothing
+          const bool asleep = id(screen_asleep);
+          id(wake_screen).execute();
+          if (!asleep) id(next_layout).execute();
+
+  # The last two minutes of readings, one a second, for the Graph layout
+  - interval: 1s
+    then:
+      - lambda: |-
+          auto &h = id(temp_history);
+          if (h.size() != 120) { h.assign(120, NAN); id(temp_history_next) = 0; }
+          h[id(temp_history_next)] = id(surface_c);
+          id(temp_history_next) = (id(temp_history_next) + 1) % 120;
+
   # Screen timeout: heat, an alert, a profile on show or demo mode keep the screen on
   - interval: 1s
     then:
@@ -644,7 +753,7 @@ font:
       weight: 600
     id: font_small
     size: 14
-    glyphs: " %+-.0123456789°±BCDHMRSTUabcdefghiklmnoprstuy"
+    glyphs: " %+-.0123456789°±BCDHMPRSTUabcdefghiklmnoprstuy"
 
 display:
   - platform: mipi_spi
@@ -667,6 +776,7 @@ display:
       const Color c_black(0x12, 0x13, 0x17);
       const Color c_white(0xF4, 0xF6, 0xF8);
       const Color c_muted(0x8A, 0x90, 0x9A);
+      const Color c_track(0x2A, 0x2D, 0x35);   // the empty part of the Ring and the Graph frame
       const Color c_green(0x19, 0xE0, 0x5A);
       const Color c_amber(0xFF, 0x8A, 0x00);
       const Color c_cyan(0x00, 0xC8, 0xFF);
@@ -730,7 +840,13 @@ display:
         it.print(cx, 16, id(font_state), c_black, TextAlign::CENTER, dabwrong::profile_label(p));
         it.printf(cx, 90, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
                   dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
-        it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Target set");
+        if (id(peek_until) == id(profile_until)) {
+          // The first click: the profile in use, nothing changed yet
+          it.print(cx, 150, id(font_small), c_white, TextAlign::CENTER, "Press again");
+          it.print(cx, 170, id(font_small), c_white, TextAlign::CENTER, "to change");
+        } else {
+          it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Target set");
+        }
         for (int i = 0; i < dabwrong::PROFILE_COUNT; i++) {
           if (i == p) it.filled_circle(cx - 16 + i * 16, 210, 5, accent);
           else it.circle(cx - 16 + i * 16, 210, 5, c_muted);
@@ -738,15 +854,25 @@ display:
         return;
       }
 
-      // Only "HEATING" or "COOLING" at the top, while it's warm and moving; nothing otherwise
+      // Only "HEATING" or "COOLING" at the top, while it's warm and moving; nothing otherwise.
+      // For a moment after the layout changes, its name instead.
+      // Layouts: 0 Glass, 1 Glass minimal, 2 Ring, 3 Ring minimal, 4 Graph. The minimal ones
+      // show only the colours and the temperature (and still flash when ready).
+      const int layout = std::min(std::max((int) id(screen_layout).active_index().value_or(0), 0), 4);
+      const int kind = layout <= 1 ? 0 : layout <= 3 ? 1 : 2;   // 0 glass, 1 ring, 2 graph
+      const bool minimal = layout == 1 || layout == 3;
       const char *label = "";
       if (have_t && z > 0 && id(trend) > ${trend_band}) label = "HEATING";
       else if (have_t && z > 0 && id(trend) < -${trend_band}) label = "COOLING";
+      if ((int32_t) (id(layout_name_until) - now) > 0) {
+        static const char *const names[] = {"GLASS", "GLASS", "RING", "RING", "GRAPH"};
+        label = names[layout];
+      } else if (minimal) {
+        label = "";
+      }
 
-      // A glass filling up as it heats, full at the target. The liquid fades from green at
-      // the bottom through amber to red at the top, so it turns redder as it rises. Hotter
-      // than the target, the whole glass reddens, all red at 60 °C over. As it cools it
-      // fades back, then drains below the target.
+      // Colours shared by every layout. The fill fades from green through amber to red as
+      // it nears the target, and a reading over the target reddens, all red at 60 °C over.
       auto mix = [](Color a, Color b, float f) {
         f = std::min(std::max(f, 0.0f), 1.0f);
         return Color(a.r + (int) lroundf((b.r - a.r) * f), a.g + (int) lroundf((b.g - a.g) * f),
@@ -754,53 +880,157 @@ display:
       };
       const Color g_fill(0x12, 0xA0, 0x40), g_warm(0xE6, 0x9A, 0x00), g_hot(0xD2, 0x1C, 0x12);
       const float lo = ${idle_below};
-      const int H = 240;
-      float level = 0;
-      float over = 0;   // 0 at the target, 1 at 60 °C over
-      if (have_t) {
-        level = std::min(std::max((t - lo) / std::max(target - lo, 1.0f), 0.0f), 1.0f);
-        over = std::min(std::max((t - target) / 60.0f, 0.0f), 1.0f);
-      }
-      // The liquid's colour at a height on the screen (0 bottom, 1 top)
-      auto shade = [&](float up) {
+      auto level_of = [&](float v) {
+        return std::min(std::max((v - lo) / std::max(target - lo, 1.0f), 0.0f), 1.0f);
+      };
+      auto over_of = [&](float v) { return std::min(std::max((v - target) / 60.0f, 0.0f), 1.0f); };
+      // The colour at a point along the fill (0 empty, 1 at the target), reddened by over
+      auto shade = [&](float up, float over) {
         const Color c = up < 0.5f ? mix(g_fill, g_warm, up * 2.0f) : mix(g_warm, g_hot, (up - 0.5f) * 2.0f);
         return mix(c, g_hot, over);
       };
-      // Ready: the full glass flashes white and black for a while after the alert
+      const float level = have_t ? level_of(t) : 0.0f;
+      const float over = have_t ? over_of(t) : 0.0f;
+      // Ready: flashes white and black for a while after the alert
       const bool flashing = z == 2 && (int32_t) (id(flash_until) - now) > 0;
-      if (flashing) level = 1;
-      it.fill(c_black);
-      const int h = (int) lroundf(level * H);
-      if (flashing) {
-        it.filled_rectangle(0, 0, W, H, blink ? c_white : c_black);
+      Color ink = c_white;
+      const int H = 240;
+
+      // The line for the target, or a warning, the countdown or demo mode in its place
+      auto target_line = [&](int y, Color col) {
+        if (head_hot) {
+          if (blink) it.print(cx, y, id(font_small), col, TextAlign::CENTER, "Sensor hot");
+        } else if (!std::isnan(id(ready_in).state)) {
+          it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Ready in %.0f s", id(ready_in).state);
+        } else if (id(demo_mode).state) {
+          it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Demo  target %.0f°", target);
+        } else {
+          it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Target %.0f°", target);
+        }
+      };
+
+      if (kind == 1) {
+        // ---- Ring: a gauge round the temperature that fills as it nears the target ----
+        // Minimal: the ring and the number in the middle of the screen, nothing else
+        const int rcx = cx, rcy = minimal ? 120 : 106, r_out = minimal ? 64 : 62, r_in = minimal ? 52 : 50;
+        const int N = 90;                       // 3° a segment, 270° in all
+        const float a0 = 135.0f * M_PI / 180.0f, sweep = 270.0f * M_PI / 180.0f;
+        const int filled = flashing ? N : (int) lroundf(level * N);
+        for (int i = 0; i < N; i++) {
+          const float s0 = a0 + sweep * i / N, s1 = a0 + sweep * (i + 1) / N;
+          const int ox0 = rcx + lroundf(r_out * cosf(s0)), oy0 = rcy + lroundf(r_out * sinf(s0));
+          const int ox1 = rcx + lroundf(r_out * cosf(s1)), oy1 = rcy + lroundf(r_out * sinf(s1));
+          const int ix0 = rcx + lroundf(r_in * cosf(s0)), iy0 = rcy + lroundf(r_in * sinf(s0));
+          const int ix1 = rcx + lroundf(r_in * cosf(s1)), iy1 = rcy + lroundf(r_in * sinf(s1));
+          Color c = c_track;
+          if (i < filled) c = flashing ? (blink ? c_white : c_track) : shade((i + 0.5f) / N, over);
+          it.filled_triangle(ox0, oy0, ox1, oy1, ix1, iy1, c);
+          it.filled_triangle(ox0, oy0, ix1, iy1, ix0, iy0, c);
+        }
+        // The target: a white tick at the end of the ring
+        {
+          const float e = a0 + sweep;
+          it.line(rcx + lroundf((r_in - 3) * cosf(e)), rcy + lroundf((r_in - 3) * sinf(e)),
+                  rcx + lroundf((r_out + 3) * cosf(e)), rcy + lroundf((r_out + 3) * sinf(e)), c_white);
+        }
+        it.print(cx, 20, id(font_state), ink, TextAlign::CENTER, label);
+        if (!minimal && id(ha_link).state) it.filled_circle(W - 7, 6, 2, ink);
+        // Big number in the middle, with no degree sign so 300+ fits inside the ring
+        const Color num = flashing && !blink ? c_green : ink;
+        const int ny = minimal ? rcy : rcy - 4;
+        if (have_t && id(at_limit)) it.printf(rcx, ny, id(font_temp), num, TextAlign::CENTER, "%.0f+", t);
+        else if (have_t) it.printf(rcx, ny, id(font_temp), num, TextAlign::CENTER, "%.0f", t);
+        else it.print(rcx, ny, id(font_temp), num, TextAlign::CENTER, "--");
+        if (!minimal) {
+          it.print(rcx, rcy + 30, id(font_small), c_muted, TextAlign::CENTER, "°C");
+          target_line(184, ink);
+          if (have_t && id(reading_steady).state) it.print(cx, 204, id(font_small), c_muted, TextAlign::CENTER, "Steady");
+        }
+      } else if (kind == 2) {
+        // ---- Graph: the last two minutes, with the ready window marked ----
+        if (flashing && blink) { it.fill(c_white); ink = c_black; }
+        it.print(cx, 20, id(font_state), ink, TextAlign::CENTER, label);
+        if (id(ha_link).state) it.filled_circle(W - 7, 6, 2, ink);
+        if (have_t && id(at_limit)) it.printf(cx, 58, id(font_temp), ink, TextAlign::CENTER, "%.0f+", t);
+        else if (have_t) it.printf(cx, 58, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
+        else it.print(cx, 58, id(font_temp), ink, TextAlign::CENTER, "--");
+        target_line(96, ink);
+
+        const auto &hist = id(temp_history);
+        const int n = (int) hist.size(), next = id(temp_history_next);
+        const int gx = 7, gy = 110, gw = 120, gh = 92;   // plot area
+        // The scale: the readings shown and the target ±30 °C, whichever reach further
+        float ymin = std::max(std::min(target - 30.0f, lo), 0.0f), ymax = target + 30.0f;
+        for (int i = 0; i < n; i++) {
+          const float v = hist[i];
+          if (std::isnan(v)) continue;
+          ymin = std::min(ymin, v);
+          ymax = std::max(ymax, v);
+        }
+        ymin = floorf(ymin / 10.0f) * 10.0f;
+        ymax = ceilf(ymax / 10.0f) * 10.0f;
+        const float span = std::max(ymax - ymin, 20.0f);
+        auto y_of = [&](float v) { return gy + gh - (int) lroundf((v - ymin) / span * gh); };
+        it.rectangle(gx - 1, gy - 1, gw + 2, gh + 2, flashing && blink ? c_muted : c_track);
+        // The ready window as a band, the target as a dashed line
+        const int wy0 = std::max(y_of(target + tol), gy), wy1 = std::min(y_of(target - tol), gy + gh);
+        if (wy1 > wy0) it.filled_rectangle(gx, wy0, gw, wy1 - wy0, flashing && blink ? Color(0xB8, 0xF5, 0xCB) : Color(0x10, 0x3A, 0x22));
+        const int ty = y_of(target);
+        if (ty >= gy && ty <= gy + gh)
+          for (int x = gx; x < gx + gw; x += 6) it.horizontal_line(x, ty, 3, ink);
+        // The readings, oldest on the left, each step in the colour of its temperature
+        if (n > 0) {
+          float prev = NAN;
+          int px = 0, py = 0;
+          for (int k = 0; k < n; k++) {
+            const float v = hist[(next + k) % n];
+            const int x = gx + k * gw / n;
+            if (std::isnan(v)) { prev = NAN; continue; }
+            const int y = std::min(std::max(y_of(v), gy), gy + gh);
+            if (!std::isnan(prev)) {
+              const Color c = shade(level_of(v), over_of(v));
+              it.line(px, py, x, y, c);
+              it.line(px, py - 1, x, y - 1, c);
+            }
+            prev = v;
+            px = x;
+            py = y;
+          }
+        }
+        // Scale labels: top and bottom of the plot, and how far back it goes
+        it.printf(gx + 2, gy + 8, id(font_small), c_muted, TextAlign::CENTER_LEFT, "%.0f", ymin + span);
+        it.printf(gx + 2, gy + gh - 8, id(font_small), c_muted, TextAlign::CENTER_LEFT, "%.0f", ymin);
+        it.print(gx + gw - 2, gy + gh - 8, id(font_small), c_muted, TextAlign::CENTER_RIGHT, "2 min");
+        if (have_t && id(reading_steady).state) it.print(gx + gw - 2, gy + 8, id(font_small), c_muted, TextAlign::CENTER_RIGHT, "Steady");
       } else {
-        for (int y = H - h; y < H; y++) it.horizontal_line(0, y, W, shade((float) (H - 1 - y) / (H - 1)));
+        // ---- Glass: fills up as it heats and is full at the target ----
+        const int h = (int) lroundf((flashing ? 1.0f : level) * H);
+        if (flashing) {
+          it.filled_rectangle(0, 0, W, H, blink ? c_white : c_black);
+        } else {
+          for (int y = H - h; y < H; y++) it.horizontal_line(0, y, W, shade((float) (H - 1 - y) / (H - 1), over));
+        }
+        // White writing, or black on the flashing white glass
+        ink = flashing && blink ? c_black : c_white;
+        it.print(cx, 20, id(font_state), ink, TextAlign::CENTER, label);
+        if (!minimal && id(ha_link).state) it.filled_circle(W - 7, 6, 2, ink);
+        // Big live temperature. At the sensor's limit the true temperature is this or hotter: "287+"
+        // Minimal: the glass and the temperature in the middle, nothing else
+        const int ty = minimal ? 120 : 100;
+        if (have_t && id(at_limit)) it.printf(cx, ty, id(font_temp), ink, TextAlign::CENTER, "%.0f+", t);
+        else if (have_t) it.printf(cx, ty, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
+        else it.print(cx, ty, id(font_temp), ink, TextAlign::CENTER, "--");
+        if (!minimal) {
+          target_line(150, ink);
+          // Calibration help: "Steady" once the reading has held still
+          if (have_t && id(reading_steady).state) it.print(cx, 188, id(font_small), ink, TextAlign::CENTER, "Steady");
+        }
       }
-      // White writing, or black on the flashing white glass
-      const Color ink = flashing && blink ? c_black : c_white;
+      // The minimal layouts end here: no battery or Muted line
+      if (minimal) return;
 
-      // State, small at the top, and the Home Assistant link dot in the corner
-      it.print(cx, 20, id(font_state), ink, TextAlign::CENTER, label);
-      if (id(ha_link).state) it.filled_circle(W - 7, 6, 2, ink);
-
-      // Big live temperature
-      // At the sensor's limit the true temperature is this or hotter: "287+"
-      if (have_t && id(at_limit)) it.printf(cx, 100, id(font_temp), ink, TextAlign::CENTER, "%.0f+", t);
-      else if (have_t) it.printf(cx, 100, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
-      else it.print(cx, 100, id(font_temp), ink, TextAlign::CENTER, "--");
-
-      // One line under it: a warning, the countdown, demo mode or the target
-      if (head_hot) {
-        if (blink) it.print(cx, 150, id(font_small), ink, TextAlign::CENTER, "Sensor hot");
-      } else if (!std::isnan(id(ready_in).state)) {
-        it.printf(cx, 150, id(font_small), ink, TextAlign::CENTER, "Ready in %.0f s", id(ready_in).state);
-      } else if (id(demo_mode).state) {
-        it.printf(cx, 150, id(font_small), ink, TextAlign::CENTER, "Demo  target %.0f°", target);
-      } else {
-        it.printf(cx, 150, id(font_small), ink, TextAlign::CENTER, "Target %.0f°", target);
-      }
-
-      // Bottom line: battery on the left, "Muted" on the right while the buzzer is off
+      // Bottom line, on every layout: battery on the left, "Muted" on the right while the
+      // buzzer is off
       const float bat = id(battery_level).state;
       if (id(charging).state) it.print(10, 226, id(font_small), ink, TextAlign::CENTER_LEFT, "Charging");
       else if (!std::isnan(bat)) {
@@ -810,6 +1040,3 @@ display:
         it.printf(38, 226, id(font_small), ink, TextAlign::CENTER_LEFT, "%.0f%%", bat);
       }
       if (!id(sound_on).state) it.print(W - 10, 226, id(font_small), ink, TextAlign::CENTER_RIGHT, "Muted");
-
-      // Calibration help: "Steady" once the reading has held still
-      if (have_t && id(reading_steady).state) it.print(cx, 188, id(font_small), ink, TextAlign::CENTER, "Steady");

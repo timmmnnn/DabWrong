@@ -387,6 +387,17 @@ views:
             grid_options:
               columns: 12
           - type: tile
+            entity: select.dabwrong_screen_layout
+            name: Screen layout
+            features:
+              - type: select-options
+            visibility:
+              - condition: state
+                entity: select.dabwrong_screen_layout
+                state_not: unavailable
+            grid_options:
+              columns: 12
+          - type: tile
             entity: button.dabwrong_flip_screen
             name: Flip screen
             icon: mdi:screen-rotation

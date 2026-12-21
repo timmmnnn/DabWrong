@@ -117,6 +117,14 @@ The M5StickC Plus (v1 or v1.1, the one with the AXP192 power chip) runs DabWrong
 
 The screen fills like a glass as it heats and is full at the target. The liquid fades from green at the bottom through amber to red at the top, so it turns redder as it rises, goes all red if it's 60 °C or more over, and flashes white when it's ready. On top are Heating or Cooling while it's moving, the big temperature and one line for the target or the "Ready in" countdown, with the battery level and a Muted note along the bottom. The buzzer plays the ready and dunk alerts out of the box. Same device name and entities, so the dashboard and automation work as they are, plus Battery, Battery voltage and Charging for this board. To make the battery last longer, see [docs/stickc-battery.md](docs/stickc-battery.md).
 
+<p align="center">
+  <img src="docs/images/stickc-layouts.png" alt="Six StickC screens. Top row at 272 degrees, cooling with Ready in 15 s: the Glass layout full and fading from green to red, the Ring layout with a gauge round the number filled from green to red up to a tick at the target, and the Graph layout with two minutes of readings rising past the dashed target line and easing back toward the green ready band. Bottom row: the Glass minimal and Ring minimal layouts at 231 degrees with only the colours and the number, and the first press of button A showing the Medium profile at 260 with Press again to change" width="100%">
+</p>
+
+<p align="center"><sub>The five screen layouts and the first press of button A, drawn from the display code with a target of 260 °C.</sub></p>
+
+Press the power button on the left to move between five screen layouts: the Glass, a Ring gauge round the temperature that fills up to a tick at the target, a Graph of the last two minutes with the ready window as a green band, and minimal versions of the Glass and the Ring with only the colours and the temperature (no state, countdown, battery or Muted line; they still flash when it's ready). Screen layout in Home Assistant does the same, and the StickC keeps the one you picked after a restart.
+
 - **Wiring:** the same Grove cable into the StickC's Grove port. Yellow is G32 (SDA) and white is G33 (SCL). The firmware turns on the port's 5 V.
 - **Flashing:** from the install page's StickC Plus button (from 0.4.0), or keep `dabwrong-stickc-plus.yaml` next to `dabwrong.yaml` and `dabwrong_logic.h` and run `esphome run firmware/dabwrong-stickc-plus.yaml`. In Home Assistant's ESPHome builder, put all three files in the esphome folder.
 - **Buttons:** button A (the big one under the screen) works like the Atom's face button: click to pick a profile and make it the target, hold to edit it. Button B on the side turns the buzzer on or off, the same as the Buzzer switch in Home Assistant; hold it for a second or more to turn the screen 180°.
