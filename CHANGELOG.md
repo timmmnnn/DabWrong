@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Guide: [docs/dci-gain-change.md](docs/dci-gain-change.md) lowers a GY-906-DCI's amplifier gain from 100 to 50 so it reads past its 280 °C limit, with a chip backup, write and restore tool to paste into your config, and how to recalibrate after. First done on 21 December 2026: it read 318 °C after calibration. The troubleshooting row for the 280 °C limit links to it.
 - Fixed: tapping and double-tapping while editing a profile on the device did nothing (on every board). A tap now adds 5 °C and a double tap takes 5 °C off, as the screen says. Any hold of a second or more now finishes editing, including a 3 or 4 second hold.
 - Countdown after the heat soak: while the banger cools toward the ready window, the AtomS3 and StickC Plus screens show "Ready in 20 s", and a new Ready in sensor gives the same in Home Assistant. With Alert when on Cooling down, passing up through the window on the way to the heat soak now shows Heating (blue) rather than Ready, on the grid and the screens.
 - Sensor limit: when the sensor's reading sticks at the top of its range (about 280 °C on a GY-906-DCI board), the screens show the temperature with a + and a new Reading at sensor limit sensor turns on. The docs now recommend the GY-906-BCI, which reads up to 380 °C.
