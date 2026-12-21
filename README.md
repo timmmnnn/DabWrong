@@ -106,7 +106,7 @@ The M5StickC Plus (v1 or v1.1, the one with the AXP192 power chip) runs DabWrong
 The screen shows the same state band, big temperature, target and gauge as the AtomS3, with the battery level and a Muted note along the bottom. The buzzer plays the ready and dunk alerts out of the box. Same device name and entities, so the dashboard and automation work as they are, plus Battery, Battery voltage and Charging for this board.
 
 - **Wiring:** the same Grove cable into the StickC's Grove port. Yellow is G32 (SDA) and white is G33 (SCL). The firmware turns on the port's 5 V.
-- **Flashing:** from the install page's StickC Plus button once a release includes it, or keep `dabwrong-stickc-plus.yaml` next to `dabwrong.yaml`, `dabwrong_logic.h` and `stickc_axp192.h` and run `esphome run firmware/dabwrong-stickc-plus.yaml`. In Home Assistant's ESPHome builder, put all four files in the esphome folder.
+- **Flashing:** from the install page's StickC Plus button once a release includes it, or keep `dabwrong-stickc-plus.yaml` next to `dabwrong.yaml` and `dabwrong_logic.h` and run `esphome run firmware/dabwrong-stickc-plus.yaml`. In Home Assistant's ESPHome builder, put all three files in the esphome folder.
 - **Buttons:** button A (the big one under the screen) works like the Atom's face button: click for a profile, double-click to start it, hold to edit it. Button B on the side turns the buzzer on or off, the same as the Buzzer switch in Home Assistant.
 - **Heat:** it has a LiPo battery inside and M5Stack rates it to 40 °C, so keep it well clear of the torch and the banger. It doesn't fit the printed shell; the sensor goes on its Grove cable.
 - **Not the StickC Plus2:** that model has no AXP192 and different pins, so this firmware isn't for it.
