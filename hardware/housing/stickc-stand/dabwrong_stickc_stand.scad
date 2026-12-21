@@ -44,8 +44,8 @@ pcb_fit = 0.6;    // total clearance each way
 can_h   = 20;     // MEASURE: board top to the end of the black tube
 bore_d  = 9.4;    // MEASURE: tube base flange (TO-39 is 8.9) + 0.5
 top_h   = 3.0;    // room above the board for solder and pin stubs
-under_h = 22;     // MEASURE: board bottom to the end of the jumper plugs
-                  // plus a bend (straight header + female jumpers)
+under_h = 6;      // board bottom to the underside of the jumper plugs, folded
+                  // flat under the board (Tim). 22 for plugs left straight down
 ledge_w = 0.9;    // board ledges on the long sides ...
 ledge_end = 4;    // ... stopping this far short of each end (header end)
 
