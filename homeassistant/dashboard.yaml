@@ -511,6 +511,42 @@ views:
             name: Last session length
             grid_options:
               columns: 6
+          # Weekly summary, shown once a session has been logged in the last 7 days
+          - type: heading
+            heading: Last 7 days, on average
+            heading_style: subtitle
+            icon: mdi:calendar-week
+            visibility:
+              - condition: numeric_state
+                entity: sensor.dabwrong_sessions_last_7_days
+                above: 0
+          - type: tile
+            entity: sensor.dabwrong_average_peak_last_7_days
+            name: Peak
+            grid_options:
+              columns: 6
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_average_peak_last_7_days
+                state_not: [unknown, unavailable]
+          - type: tile
+            entity: sensor.dabwrong_average_time_to_ready_last_7_days
+            name: Time to ready
+            grid_options:
+              columns: 6
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_average_time_to_ready_last_7_days
+                state_not: [unknown, unavailable]
+          - type: tile
+            entity: sensor.dabwrong_reached_ready_last_7_days
+            name: Reached ready
+            grid_options:
+              columns: 6
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_reached_ready_last_7_days
+                state_not: [unknown, unavailable]
           - type: markdown
             title: Recent sessions
             content: |-
