@@ -45,6 +45,7 @@ How it works it out:
 1. Take paired readings (DabWrong and the reference) at room temperature and at two hot points, for example 200 and 260 °C, below the GY-906-DCI's 280 °C limit.
 2. **If the gap is the same at every point**, set Temperature offset to the reference minus DabWrong.
 3. **If the gap grows as it gets hotter**, change Emissivity first. Lower emissivity makes DabWrong read higher. Adjust in 0.02 steps, then fix any remaining constant gap with the offset.
+4. **For a straight-line fit across a cold and a hot point**, use Temperature gain with the offset: Surface temperature = Reading before calibration × gain + offset. With a reading at room temperature and one or more hot ones (skip any taken while Reading at sensor limit is on), the gain is the slope between them and the offset what's left, so it reads right when hot without pushing room temperature below zero. Gain 1.000 changes nothing.
 4. Repeat one session to confirm.
 
 Use Raw sensor reading to see what the sensor reports before any correction.

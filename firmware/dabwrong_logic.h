@@ -142,9 +142,9 @@ inline float correct_emissivity(float x, float e, float ambient) {
 // it gets. A real banger never holds that still, so a reading that's hot and doesn't move
 // by more than LIMIT_STILL_C for LIMIT_STILL_READS readings in a row counts as the
 // sensor's limit: the true temperature is that or more.
-inline constexpr float LIMIT_FLOOR_C = 200;    // only hotter readings can be the limit
-inline constexpr float LIMIT_STILL_C = 0.05f;  // the sensor's resolution is 0.02 °C
-inline constexpr int LIMIT_STILL_READS = 4;    // 1 second at 4 readings a second
+inline constexpr float LIMIT_FLOOR_C = 270;    // the ADC flat-lines near 280 °C raw at any gain
+inline constexpr float LIMIT_STILL_C = 0.015f; // under one 0.02 °C step: only a flat-lined reading
+inline constexpr int LIMIT_STILL_READS = 8;    // 2 seconds at 4 readings a second
 
 // Feed it each raw reading, with the last reading and the count of still readings kept
 // between calls (two globals in the firmware); true while the sensor is stuck at its limit.
@@ -252,15 +252,14 @@ inline Bar led_bar(int zone, float t, float target, float tol, float idle_below,
 
 // ---------- Button profiles ----------
 // Three target temperatures you pick with the button on the device. A single click moves
-// to the next profile and shows it; a double click starts it, which makes its temperature
-// the Target temperature.
+// to the next profile, shows it and makes its temperature the Target temperature.
 inline constexpr int PROFILE_COUNT = 3;
 
 // The profile after p, back to the first after the last. Anything out of range, such as
 // -1 for nothing picked yet, starts at the first.
 inline int next_profile(int p) { return (p >= 0 && p < PROFILE_COUNT - 1) ? p + 1 : 0; }
 
-// The profile a double click starts: the one picked, or the first if none has been.
+// The profile on show: the one picked, or the first if none has been.
 inline int profile_to_start(int p) { return (p >= 0 && p < PROFILE_COUNT) ? p : 0; }
 
 // The temperature of profile p, given the three profile settings.

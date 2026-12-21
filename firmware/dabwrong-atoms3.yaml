@@ -173,14 +173,13 @@ display:
       // in the profile's colour (Low green, Medium orange, High red)
       if ((int32_t) (id(profile_until) - now) > 0) {
         const int p = dabwrong::profile_to_start(id(profile_sel));
-        const bool started = (int32_t) (id(profile_started_until) - now) > 0;
         const auto rgb = dabwrong::profile_rgb(p);
         const Color accent(rgb.r, rgb.g, rgb.b);
         it.filled_rectangle(0, 0, 128, 26, accent);
         it.print(64, 13, id(font_state), c_black, TextAlign::CENTER, dabwrong::profile_label(p));
         it.printf(64, 58, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
                   dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
-        it.print(64, 89, id(font_small), c_muted, TextAlign::CENTER, started ? "Started" : "Double-click to start");
+        it.print(64, 89, id(font_small), c_muted, TextAlign::CENTER, "Target set");
         for (int i = 0; i < dabwrong::PROFILE_COUNT; i++) {
           if (i == p) it.filled_circle(52 + i * 12, 112, 4, accent);
           else it.circle(52 + i * 12, 112, 4, c_muted);

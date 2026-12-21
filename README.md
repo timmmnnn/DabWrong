@@ -82,7 +82,7 @@ The box sits on the desk with its lens 5 to 7 cm below the banger floor. The sen
 | Top corners blinking purple | The sensor itself is getting hot. Move the box back a little. |
 | Scrolling numbers, then 1, 2 or 3 dots | The profile you picked with the button and its temperature: green Low, orange Medium, red High. The dots flash when it starts. |
 
-Click the face of the Atom Matrix to pick a Low, Medium or High profile (its temperature scrolls across, then 1, 2 or 3 dots), and double-click to start it. Hold it to edit the profile: tap for +5 °C, double-tap for -5 °C. A click during an alert stops the flash and the buzzer, and holding it for about 5 seconds turns the buzzer on or off. More in [everyday use](docs/usage.md).
+Click the face of the Atom Matrix to pick a Low, Medium or High profile (its temperature scrolls across, then 1, 2 or 3 dots), and it becomes your target straight away. Hold it to edit the profile: tap for +5 °C, double-tap for -5 °C. A click during an alert stops the flash and the buzzer, and holding it for about 5 seconds turns the buzzer on or off. More in [everyday use](docs/usage.md).
 
 ## Prefer a screen? Use an AtomS3
 
@@ -96,18 +96,18 @@ It's the same firmware underneath, with the same device name and entities, so th
 
 - **Wiring:** the same Grove cable. On the AtomS3, yellow is G2 (SDA) and white is G1 (SCL).
 - **Flashing:** keep `dabwrong-atoms3.yaml` next to `dabwrong.yaml` and `dabwrong_logic.h`, since it builds on them, then run `esphome run firmware/dabwrong-atoms3.yaml`. In Home Assistant's ESPHome builder, put all three files in the esphome folder.
-- **Button:** click the screen to pick a profile and double-click to start it, hold it to edit a profile, click during an alert to stop the flash or the buzzer, or hold it for about 5 seconds to turn the buzzer on or off. An optional buzzer goes between G5 and GND.
+- **Button:** click the screen to pick a profile (it becomes the target), hold it to edit a profile, click during an alert to stop the flash or the buzzer, or hold it for about 5 seconds to turn the buzzer on or off. An optional buzzer goes between G5 and GND.
 - **Heat:** M5Stack rates the AtomS3 to 40 °C, lower than the Atom Matrix, so keep it well clear of the banger. It has the same 24 mm footprint as the Matrix, but nobody has test-fitted it in the printed shell yet.
 
 ## Got an M5StickC Plus?
 
 The M5StickC Plus (v1 or v1.1, the one with the AXP192 power chip) runs DabWrong from [firmware/dabwrong-stickc-plus.yaml](firmware/dabwrong-stickc-plus.yaml), and it brings three things the Atoms don't have: a bigger 1.14" screen, a buzzer built in, and a battery, so it works with no cable for a while.
 
-The screen shows the same state band, big temperature, target and gauge as the AtomS3, with the battery level and a Muted note along the bottom. The buzzer plays the ready and dunk alerts out of the box. Same device name and entities, so the dashboard and automation work as they are, plus Battery, Battery voltage and Charging for this board.
+The screen fills like a glass: green rises from the bottom as it heats and reaches the top at the target, turns orange to red if it goes hotter, and flashes white when it's ready. On top are Heating or Cooling while it's moving, the big temperature and one line for the target or the "Ready in" countdown, with the battery level and a Muted note along the bottom. The buzzer plays the ready and dunk alerts out of the box. Same device name and entities, so the dashboard and automation work as they are, plus Battery, Battery voltage and Charging for this board.
 
 - **Wiring:** the same Grove cable into the StickC's Grove port. Yellow is G32 (SDA) and white is G33 (SCL). The firmware turns on the port's 5 V.
 - **Flashing:** from the install page's StickC Plus button once a release includes it, or keep `dabwrong-stickc-plus.yaml` next to `dabwrong.yaml` and `dabwrong_logic.h` and run `esphome run firmware/dabwrong-stickc-plus.yaml`. In Home Assistant's ESPHome builder, put all three files in the esphome folder.
-- **Buttons:** button A (the big one under the screen) works like the Atom's face button: click for a profile, double-click to start it, hold to edit it. Button B on the side turns the buzzer on or off, the same as the Buzzer switch in Home Assistant; hold it for a second or more to turn the screen 180°.
+- **Buttons:** button A (the big one under the screen) works like the Atom's face button: click to pick a profile and make it the target, hold to edit it. Button B on the side turns the buzzer on or off, the same as the Buzzer switch in Home Assistant; hold it for a second or more to turn the screen 180°.
 - **Screen and power:** the screen goes dark after 2 minutes with nothing happening (Screen timeout in Home Assistant, 0 keeps it on), and any button or heat wakes it. Hold the power button on the left side for about 4 seconds, or press Power off in Home Assistant, to turn it off. A short press turns it on.
 - **Heat:** it has a LiPo battery inside and M5Stack rates it to 40 °C, so keep it well clear of the torch and the banger. It doesn't fit the printed shell; the sensor goes on its Grove cable.
 - **Not the StickC Plus2:** that model has no AXP192 and different pins, so this firmware isn't for it.
