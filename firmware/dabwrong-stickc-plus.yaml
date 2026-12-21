@@ -422,13 +422,9 @@ display:
       const Color c_black(0x12, 0x13, 0x17);
       const Color c_white(0xF4, 0xF6, 0xF8);
       const Color c_muted(0x8A, 0x90, 0x9A);
-      const Color c_track(0x2A, 0x2D, 0x35);
-      const Color c_blue(0x0A, 0x5A, 0xFF);
       const Color c_green(0x19, 0xE0, 0x5A);
       const Color c_amber(0xFF, 0x8A, 0x00);
-      const Color c_red(0xFF, 0x2A, 0x1F);
       const Color c_cyan(0x00, 0xC8, 0xFF);
-      const Color c_purple(0xB4, 0x00, 0xFF);
 
       const int W = 135, cx = 67;
       const uint32_t now = millis();
@@ -501,82 +497,62 @@ display:
       const auto st = dabwrong::screen_state(z, t, target, tol, id(trend), ${trend_band}, ${nearly_band},
                                              (int) id(alert_direction).active_index().value_or(0));
       const char *label = st.label;
-      const bool dark_band = st.dark_band;   // white text on the blue and red bands
-      Color accent = c_muted;
-      switch (st.accent) {
-        case dabwrong::ACCENT_BLUE: accent = c_blue; break;
-        case dabwrong::ACCENT_GREEN: accent = c_green; break;
-        case dabwrong::ACCENT_AMBER: accent = c_amber; break;
-        case dabwrong::ACCENT_RED: accent = c_red; break;
-        default: break;
-      }
 
-      // Ready: the screen flashes green for a while after the alert, then stays on a green band
+      // The whole screen fades with the temperature: blue when cold, green in the ready
+      // window, then orange to red as it gets hotter than that
+      auto mix = [](Color a, Color b, float f) {
+        f = std::min(std::max(f, 0.0f), 1.0f);
+        return Color(a.r + (int) lroundf((b.r - a.r) * f), a.g + (int) lroundf((b.g - a.g) * f),
+                     a.b + (int) lroundf((b.b - a.b) * f));
+      };
+      const Color g_idle(0x08, 0x16, 0x40), g_cold(0x0A, 0x3C, 0xC8), g_ready(0x12, 0xB4, 0x48),
+          g_warm(0xE6, 0x7A, 0x00), g_hot(0xD2, 0x1C, 0x12);
+      const float lo = ${idle_below};
+      Color bg = g_idle;
+      if (have_t && z > 0) {
+        if (t < target - tol) bg = mix(g_cold, g_ready, (t - lo) / std::max(target - tol - lo, 1.0f));
+        else if (t <= target + tol) bg = g_ready;
+        else {
+          const float f = (t - target - tol) / 60.0f;   // full red 60 °C above the window
+          bg = f < 0.5f ? mix(g_ready, g_warm, f * 2.0f) : mix(g_warm, g_hot, (f - 0.5f) * 2.0f);
+        }
+      }
+      // Ready: the screen flashes green and black for a while after the alert
       const bool flashing = z == 2 && (int32_t) (id(flash_until) - now) > 0;
-      const bool flash_on = flashing && blink;
-      Color ink = c_white;
-      if (flash_on) {
-        it.fill(c_green);
-        ink = c_black;
-      }
+      if (flashing) bg = blink ? c_green : c_black;
+      it.fill(bg);
+      // Black writing on light colours, white on dark ones
+      const bool light = (bg.r * 299 + bg.g * 587 + bg.b * 114) > 150000;
+      const Color ink = light ? c_black : c_white;
 
-      // State band across the top
-      if (!flash_on) it.filled_rectangle(0, 0, W, 32, accent);
-      const Color band_ink = dark_band ? c_white : c_black;
-      it.print(cx, 16, id(font_state), flash_on ? c_black : band_ink, TextAlign::CENTER, label);
-
-      // Home Assistant link: a small dot in the top right corner
-      it.filled_circle(W - 7, 6, 2, id(ha_link).state ? band_ink : c_track);
+      // State, small at the top, and the Home Assistant link dot in the corner
+      it.print(cx, 20, id(font_state), ink, TextAlign::CENTER, label);
+      if (id(ha_link).state) it.filled_circle(W - 7, 6, 2, ink);
 
       // Big live temperature
       // At the sensor's limit the true temperature is this or hotter: "287+"
-      if (have_t && id(at_limit)) it.printf(cx, 84, id(font_temp), ink, TextAlign::CENTER, "%.0f+", t);
-      else if (have_t) it.printf(cx, 84, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
-      else it.print(cx, 84, id(font_temp), c_muted, TextAlign::CENTER, "--");
+      if (have_t && id(at_limit)) it.printf(cx, 100, id(font_temp), ink, TextAlign::CENTER, "%.0f+", t);
+      else if (have_t) it.printf(cx, 100, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
+      else it.print(cx, 100, id(font_temp), ink, TextAlign::CENTER, "--");
 
-      // Target, or a warning when the sensor itself is too hot
+      // One line under it: a warning, the countdown, demo mode or the target
       if (head_hot) {
-        if (blink) it.print(cx, 128, id(font_small), flash_on ? c_black : c_purple, TextAlign::CENTER, "Sensor hot");
+        if (blink) it.print(cx, 150, id(font_small), ink, TextAlign::CENTER, "Sensor hot");
       } else if (!std::isnan(id(ready_in).state)) {
-        // Cooling after the heat soak: how long until it's ready
-        it.printf(cx, 128, id(font_small), flash_on ? c_black : c_white, TextAlign::CENTER,
-                  "Ready in %.0f s", id(ready_in).state);
+        it.printf(cx, 150, id(font_small), ink, TextAlign::CENTER, "Ready in %.0f s", id(ready_in).state);
       } else if (id(demo_mode).state) {
-        // Demo mode: say so where the target usually goes, in cyan, so fake readings never pass for real ones
-        it.printf(cx, 128, id(font_small), flash_on ? c_black : c_cyan, TextAlign::CENTER,
-                  "Demo  target %.0f°", target);
+        it.printf(cx, 150, id(font_small), ink, TextAlign::CENTER, "Demo  target %.0f°", target);
       } else {
-        it.printf(cx, 128, id(font_small), flash_on ? c_black : c_muted, TextAlign::CENTER,
-                  "Target %.0f° ±%.0f", target, tol);
-      }
-
-      // Gauge: idle point on the left, far too hot on the right, ready window in green
-      const float lo = ${idle_below};
-      const float hi = target + tol + ${hot_span};
-      const int x0 = 10, x1 = W - 10, y = 152, h = 10;
-      auto xpos = [&](float v) {
-        float f = (v - lo) / std::max(hi - lo, 1.0f);
-        f = std::min(std::max(f, 0.0f), 1.0f);
-        return x0 + (int) roundf(f * (x1 - x0));
-      };
-      it.filled_rectangle(x0, y, x1 - x0, h, flash_on ? c_black : c_track);
-      const int w0 = xpos(target - tol), w1 = xpos(target + tol);
-      it.filled_rectangle(w0, y, std::max(w1 - w0, 2), h, flash_on ? c_black : Color(0x0E, 0x5C, 0x2C));
-      if (have_t && z > 0) {
-        const int xn = xpos(t);
-        it.filled_rectangle(x0, y, std::max(xn - x0, 1), h, flash_on ? c_black : accent);
-        it.filled_rectangle(xn - 1, y - 5, 3, h + 10, ink);
+        it.printf(cx, 150, id(font_small), ink, TextAlign::CENTER, "Target %.0f°", target);
       }
 
       // Bottom line: battery on the left, "Muted" on the right while the buzzer is off
-      const Color foot = flash_on ? c_black : c_muted;
       const float bat = id(battery_level).state;
-      if (id(charging).state) it.print(10, 226, id(font_small), foot, TextAlign::CENTER_LEFT, "Charging");
+      if (id(charging).state) it.print(10, 226, id(font_small), ink, TextAlign::CENTER_LEFT, "Charging");
       else if (!std::isnan(bat)) {
-        const Color bat_ink = flash_on ? c_black : (bat < 15 ? c_red : c_muted);
-        it.rectangle(10, 220, 22, 12, bat_ink);
-        it.filled_rectangle(32, 223, 2, 6, bat_ink);
-        it.filled_rectangle(12, 222, std::max((int) roundf(bat / 100.0f * 18), 1), 8, bat_ink);
-        it.printf(38, 226, id(font_small), bat_ink, TextAlign::CENTER_LEFT, "%.0f%%", bat);
+        it.rectangle(10, 220, 22, 12, ink);
+        it.filled_rectangle(32, 223, 2, 6, ink);
+        it.filled_rectangle(12, 222, std::max((int) roundf(bat / 100.0f * 18), 1), 8, ink);
+        it.printf(38, 226, id(font_small), ink, TextAlign::CENTER_LEFT, "%.0f%%", bat);
       }
-      if (!id(sound_on).state) it.print(W - 10, 226, id(font_small), flash_on ? c_black : c_amber, TextAlign::CENTER_RIGHT, "Muted");
+      if (!id(sound_on).state) it.print(W - 10, 226, id(font_small), ink, TextAlign::CENTER_RIGHT, "Muted");
