@@ -112,6 +112,30 @@ If no port shows up, or the page never asks for Wi-Fi, [browser install](web-ins
 
 Later updates go over Wi-Fi.
 
+### Follow GitHub from the ESPHome builder
+
+Your own build can take its firmware straight from this repo, so an update is one press of **Install** and nothing is copied by hand. It keeps your device's name, API key and Wi-Fi, so Home Assistant keeps the same device and entities. Replace the device's YAML with this (for the Atom Matrix use `firmware/dabwrong.yaml`, for the AtomS3 `firmware/dabwrong-atoms3.yaml`):
+
+```yaml
+substitutions:
+  name: dabwrong-stickc              # your device's name, as it is now
+  friendly_name: DabWrong StickC
+  logic_header: ../firmware/dabwrong_logic.h   # the repo's header, not a copy in your folder
+
+packages:
+  dabwrong:
+    url: https://github.com/timmmnnn/DabWrong
+    ref: main                       # or a release tag such as v0.5.0, or a branch to try
+    refresh: always
+    files: [firmware/dabwrong-stickc-plus.yaml]
+
+api:
+  encryption:
+    key: !secret dabwrong_stickc_api_key   # your device's own key
+```
+
+The repo's files still ask for the secrets `wifi_ssid`, `wifi_password` and `dab_api_key`, so they need to exist in your secrets, even though the `api:` section here uses your device's own key. Anything you add below, such as the sensor chip tool from [lowering a DCI sensor's gain](dci-gain-change.md), goes on top of the repo's firmware. To try a branch, set `ref:` to it, install, then set it back.
+
 ### AtomS3
 
 The browser installer is for the Atom Matrix only, so the AtomS3 is flashed from ESPHome.
