@@ -1081,14 +1081,13 @@ script:
           id(mlx_sensor).start_poller();
 
   # The sensor still isn't answering dabwrong::SENSOR_ALERT_MS after it went quiet: once
-  # per outage, for an automation or the DabWrong alerts blueprint, with the error sound
+  # per outage, for an automation or the DabWrong alerts blueprint
   - id: sensor_tell_ha
     then:
       - homeassistant.event:
           event: esphome.dab_sensor
           data:
             resets: !lambda 'return to_string(id(sensor_tries));'
-      - lambda: id(play_sound).execute(std::string("error"));
 
   # Switch the sensor's power. Nothing here: a board that can (sensor_power_switch: "true")
   # replaces these two.
@@ -1375,6 +1374,7 @@ interval:
             id(sensor_last_try) = now;
             id(sensor_tries) = 0;
             id(sensor_problem).publish_state(true);
+            id(play_sound).execute(std::string("error"));   // once per outage
             if (!id(demo_mode).state && !std::isnan(id(surface_c))) {
               id(surface_c) = NAN;
               id(surface_temp).publish_state(NAN);

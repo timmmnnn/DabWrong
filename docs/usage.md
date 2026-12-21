@@ -60,7 +60,7 @@ With a buzzer (built into the StickC Plus, optional on the Atoms), each sound is
 | A rising jingle with a high finish | ready |
 | A soft falling three-note tone | it has cooled out of the bottom of the ready window |
 | Two falling "bloops" | the dunk alarm, if it's on |
-| A low, wobbling double buzz | the sensor still isn't answering 30 seconds after it stopped, so its own resets haven't helped |
+| A low, wobbling double buzz | the sensor stops answering (once each time, about 3 seconds in, while it resets itself) |
 | A tiny click | the StickC's screen layout changes |
 | Two notes up, or two down | the buzzer goes on, or off (StickC button B) |
 
