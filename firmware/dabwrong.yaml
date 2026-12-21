@@ -219,6 +219,9 @@ light:
 
 # ---------- State ----------
 globals:
+  - id: profile_beep_playing   # the sound playing is a profile beep (see play_sound)
+    type: bool
+    initial_value: 'false'
   - id: surface_c          # latest emissivity-corrected surface temperature
     type: float
     initial_value: 'NAN'
@@ -934,11 +937,21 @@ script:
   # Buzzer off silences them all (except the blip that says it just went off), and Buzzer
   # volume sets how loud. Something you pressed plays at once; a background sound (heating,
   # cooled past target) doesn't cut off an alert that's still playing.
+  #
+  # Two profile beeps in a row (a double click moves on two profiles) play one after the
+  # other: before, the second cut the first off as it started, so only one was heard.
   - id: play_sound
     mode: queued
+    max_runs: 10
     parameters:
       sound: string
     then:
+      - wait_until:
+          condition:
+            lambda: |-
+              const bool beep = sound == "low" || sound == "medium" || sound == "high";
+              return !beep || !id(profile_beep_playing) || !id(beeper).is_playing();
+          timeout: 300ms
       - lambda: |-
           struct Tune { const char *name; int rank; const char *rtttl; };
           static const Tune tunes[] = {
@@ -953,7 +966,7 @@ script:
               {"down", 3, "down:d=32,o=6,b=200:a"},
               {"on", 3, "on:d=32,o=6,b=200:c,g"},
               {"off", 3, "off:d=32,o=6,b=200:g,c"},
-              {"click", 3, "click:d=64,o=7,b=200:c"},
+              {"click", 3, "click:d=32,o=7,b=400:c"},   // d=64 isn't allowed: it never played
               // Alerts (rank 2)
               {"ready", 2, "ready:d=16,o=6,b=150:c,e,g,8c7,16p,g,4c7"},
               {"stop", 2, "stop:d=16,o=7,b=200:e,p,e,p,8e"},
@@ -977,6 +990,7 @@ script:
             id(beeper).stop();   // play() is ignored while something is playing
           }
           playing_rank = tune->rank;
+          id(profile_beep_playing) = sound == "low" || sound == "medium" || sound == "high";
           id(beeper).play(tune->rtttl);
   # ---------- Sensor reset ----------
   # Now and then the MLX90614 stops answering (it no longer acknowledges its address) and

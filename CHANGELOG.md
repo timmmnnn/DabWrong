@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: a double click on the device moves on two profiles, but only the second profile's beep was heard, because it cut the first one off as it started. The two beeps now play one after the other. The StickC's layout click also never played (RTTTL doesn't allow d=64); it now does.
 - Follow GitHub from the ESPHome builder: a new `logic_header` substitution in dabwrong.yaml lets a build that pulls the firmware from this repo as a package use the repo's dabwrong_logic.h, even when an older copy sits in the ESPHome folder. docs/build-guide.md shows the short YAML, which keeps the device's name, key and Wi-Fi. Builds that keep dabwrong_logic.h next to the YAML are unchanged.
 
 ## 0.5.0 (2026-12-21)
