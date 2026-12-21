@@ -451,6 +451,7 @@ button:
 # ---------- Sensors ----------
 sensor:
   - platform: mlx90614
+    id: mlx_sensor   # the StickC Plus config points this at its Grove bus
     update_interval: 250ms
     ambient:
       id: head_temp

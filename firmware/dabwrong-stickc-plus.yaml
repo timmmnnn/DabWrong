@@ -1,0 +1,394 @@
+# DabWrong for the M5StickC Plus (v1 or v1.1, the one with the AXP192 power chip)
+# + MLX90614-DCI (5°) on the Grove port. The 1.14" screen shows the live temperature, your
+# target and a clear heating / ready / cooling state, and the built-in buzzer plays the
+# ready and dunk alerts. The battery makes it a cordless unit for a few hours.
+#
+# Everything else comes from dabwrong.yaml: the sensor maths, the ready logic, the dunk
+# alarm and every Home Assistant setting. The device has the same name and entities, so
+# the dashboard and automation in homeassistant/ work with any board.
+# Keep this file next to dabwrong.yaml, dabwrong_logic.h and stickc_axp192.h
+# (in Home Assistant: all in /config/esphome/).
+# Checked with ESPHome 2026.11.3.
+#
+# Not for the StickC Plus2 (no AXP192, different power and buzzer pins).
+#
+# On this board:
+#   Button A (the big M5 button under the screen) works like the Atom's face button:
+#     click picks a profile, double-click starts it, hold 1-3 s edits it.
+#   Button B (on the right side) turns the buzzer on or off at once. The Buzzer switch in
+#     Home Assistant does the same, and the screen shows "Muted" while it's off.
+#   LED alerts      screen on or off
+#   LED brightness  screen brightness
+#   Battery, Battery voltage and Charging are extra entities only this board has.
+# In Demo mode the line under the temperature reads "Demo  target ..." in cyan.
+
+substitutions:
+  buzzer_pin: GPIO2     # the StickC Plus's own buzzer
+  trend_band: "0.3"     # °C per second: rising or falling faster than this counts as moving
+  screen_rotation: "0"  # 0 with button A below the screen; 180 to turn it upside down
+
+packages:
+  dabwrong: !include dabwrong.yaml
+
+esphome:
+  includes:
+    - stickc_axp192.h
+  on_boot:
+    # Same as dabwrong.yaml: start in Idle and light the screen
+    - priority: -100
+      then:
+        - text_sensor.template.publish:
+            id: state_text
+            state: "Idle"
+        - script.execute: update_led
+    # Power up the screen and the Grove port's 5 V before the screen starts
+    - priority: 900
+      then:
+        - lambda: stickc::axp_begin(id(bus_internal));
+
+esp32:
+  board: m5stick-c   # ESP32-PICO-D4
+  framework:
+    type: esp-idf
+
+# ---------- Hardware: M5StickC Plus ----------
+i2c:
+  # Grove port: yellow G32 = SDA, white G33 = SCL. If the sensor isn't found, swap these two.
+  - id: bus_grove
+    sda: GPIO32
+    scl: GPIO33
+    frequency: 100kHz   # MLX90614 SMBus max is 100 kHz
+  # Inside the stick: the AXP192 power chip (screen power, battery, 5 V Grove output)
+  - id: bus_internal
+    sda: GPIO21
+    scl: GPIO22
+    frequency: 400kHz
+
+binary_sensor:
+  # Button A, the big button under the screen (G37)
+  - id: !extend front_button
+    pin:
+      number: GPIO37
+      inverted: true
+
+  # Button B, on the right side (G39): buzzer on or off
+  - platform: gpio
+    id: side_button
+    internal: true
+    pin:
+      number: GPIO39
+      inverted: true
+    on_press:
+      - switch.toggle: sound_on
+      - lambda: |-
+          id(toast_until) = millis() + 1200;
+          if (!id(sound_on).state) id(beeper).stop();
+          else id(beeper).play("on:d=32,o=6,b=200:c");
+
+  # Shown as a small dot in the corner of the screen
+  - platform: status
+    id: ha_link
+    internal: true
+
+  - platform: template
+    id: charging
+    name: Charging
+    device_class: battery_charging
+    entity_category: diagnostic
+
+# No LED grid on this board: the screen takes its place
+light:
+  - id: !remove matrix
+
+  - platform: monochromatic
+    id: backlight
+    internal: true
+    output: backlight_out
+    default_transition_length: 250ms
+    restore_mode: ALWAYS_OFF
+
+output:
+  # The backlight runs off the AXP192's LDO2, not a GPIO
+  - platform: template
+    id: backlight_out
+    type: float
+    write_action:
+      - lambda: stickc::set_backlight(state);
+
+script:
+  # Same id as the Matrix version, so the LED alerts switch and the LED brightness
+  # number drive the screen instead of the grid
+  - id: !remove update_led
+  - id: update_led
+    mode: restart
+    then:
+      # Saved settings are restored early in startup and run this script before the light
+      # is set up. Skip those runs; on_boot runs it again at the end.
+      - if:
+          condition:
+            lambda: return id(backlight).is_ready();
+          then:
+            - if:
+                condition:
+                  switch.is_on: led_on
+                then:
+                  - light.turn_on:
+                      id: backlight
+                      brightness: !lambda 'return id(led_brightness).state / 100.0f;'
+                else:
+                  - light.turn_off: backlight
+
+globals:
+  - id: trend              # smoothed °C per second, + heating, - cooling
+    type: float
+    initial_value: '0'
+  - id: toast_until        # millis() until which the screen shows "SOUND ON" or "SOUND OFF"
+    type: uint32_t
+    initial_value: '0'
+
+sensor:
+  # Two I2C buses here, so name the sensor's
+  - id: !extend mlx_sensor
+    i2c_id: bus_grove
+
+  - platform: template
+    id: battery_level
+    name: Battery
+    device_class: battery
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: never
+
+  - platform: template
+    id: battery_voltage
+    name: Battery voltage
+    device_class: voltage
+    unit_of_measurement: V
+    accuracy_decimals: 2
+    state_class: measurement
+    entity_category: diagnostic
+    update_interval: never
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          static float last = NAN;
+          const float t = id(surface_c);
+          id(trend) = dabwrong::next_trend(id(trend), t, last);
+          last = t;
+
+  - interval: 30s
+    then:
+      - lambda: |-
+          const float v = stickc::battery_volts();
+          id(battery_voltage).publish_state(v);
+          id(battery_level).publish_state(stickc::battery_percent(v));
+          id(charging).publish_state(stickc::charging());
+
+# ---------- Screen: 135 x 240 ST7789V2 ----------
+spi:
+  clk_pin: GPIO13
+  mosi_pin: GPIO15
+
+# Brand type, from Google Fonts at build time. Only the glyphs the screen uses.
+font:
+  - file:
+      type: gfonts
+      family: JetBrains Mono
+      weight: 700
+    id: font_temp
+    size: 48
+    glyphs: "0123456789-°"
+
+  - file:
+      type: gfonts
+      family: Unbounded
+      weight: 800
+    id: font_state
+    size: 14
+    glyphs: " ACDEFGHIKLMNORSTUWY"
+
+  - file:
+      type: gfonts
+      family: Figtree
+      weight: 600
+    id: font_small
+    size: 14
+    glyphs: " %+-.0123456789°±BCDMSTUabcdeghiklmnoprstu"
+
+display:
+  - platform: mipi_spi
+    id: screen
+    model: ST7789V
+    dimensions:
+      width: 135
+      height: 240
+      offset_width: 52
+      offset_height: 40
+    invert_colors: true
+    draw_rounding: 1
+    cs_pin: GPIO5
+    dc_pin: GPIO23
+    reset_pin: GPIO18
+    rotation: ${screen_rotation}
+    update_interval: 250ms
+    lambda: |-
+      // Brand colours (brand/README.md)
+      const Color c_black(0x12, 0x13, 0x17);
+      const Color c_white(0xF4, 0xF6, 0xF8);
+      const Color c_muted(0x8A, 0x90, 0x9A);
+      const Color c_track(0x2A, 0x2D, 0x35);
+      const Color c_blue(0x0A, 0x5A, 0xFF);
+      const Color c_green(0x19, 0xE0, 0x5A);
+      const Color c_amber(0xFF, 0x8A, 0x00);
+      const Color c_red(0xFF, 0x2A, 0x1F);
+      const Color c_cyan(0x00, 0xC8, 0xFF);
+      const Color c_purple(0xB4, 0x00, 0xFF);
+
+      const int W = 135, cx = 67;
+      const uint32_t now = millis();
+      const bool blink = ((now / 250) % 2) == 0;
+      const int z = id(zone);
+      const float t = id(surface_c);
+      const float target = id(target_temp).state;
+      const float tol = id(tolerance).state;
+      const float head = id(head_temp).state;
+      const bool head_hot = !std::isnan(head) && head > ${head_max};
+      const bool have_t = !std::isnan(t);
+
+      it.fill(c_black);
+
+      // Button B: say which way the buzzer went
+      if ((int32_t) (id(toast_until) - now) > 0) {
+        const bool on = id(sound_on).state;
+        it.print(cx, 120, id(font_state), on ? c_white : c_amber, TextAlign::CENTER, on ? "SOUND ON" : "SOUND OFF");
+        return;
+      }
+
+      // Dunk alarm: the whole screen flashes cyan
+      if ((int32_t) (id(dunk_until) - now) > 0) {
+        const Color bg = blink ? c_cyan : c_black;
+        const Color fg = blink ? c_black : c_cyan;
+        it.fill(bg);
+        it.print(cx, 70, id(font_state), fg, TextAlign::CENTER, "DUNK TIME");
+        if (have_t) it.printf(cx, 130, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        return;
+      }
+
+      // Editing a profile (long press): its name and temperature in the profile's colour
+      if ((int32_t) (id(edit_until) - now) > 0) {
+        const int p = dabwrong::profile_to_start(id(profile_sel));
+        const auto rgb = dabwrong::profile_rgb(p);
+        const Color accent(rgb.r, rgb.g, rgb.b);
+        it.filled_rectangle(0, 0, W, 32, accent);
+        it.printf(cx, 16, id(font_state), c_black, TextAlign::CENTER, "EDIT %s", dabwrong::profile_label(p));
+        it.printf(cx, 90, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
+                  dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
+        it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Tap +5");
+        it.print(cx, 172, id(font_small), c_muted, TextAlign::CENTER, "Double-tap -5");
+        return;
+      }
+
+      // Picking a profile with the button: its name, temperature and place in the three,
+      // in the profile's colour (Low green, Medium orange, High red)
+      if ((int32_t) (id(profile_until) - now) > 0) {
+        const int p = dabwrong::profile_to_start(id(profile_sel));
+        const bool started = (int32_t) (id(profile_started_until) - now) > 0;
+        const auto rgb = dabwrong::profile_rgb(p);
+        const Color accent(rgb.r, rgb.g, rgb.b);
+        it.filled_rectangle(0, 0, W, 32, accent);
+        it.print(cx, 16, id(font_state), c_black, TextAlign::CENTER, dabwrong::profile_label(p));
+        it.printf(cx, 90, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
+                  dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
+        if (started) {
+          it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Started");
+        } else {
+          it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Double-click");
+          it.print(cx, 172, id(font_small), c_muted, TextAlign::CENTER, "to start");
+        }
+        for (int i = 0; i < dabwrong::PROFILE_COUNT; i++) {
+          if (i == p) it.filled_circle(cx - 16 + i * 16, 210, 5, accent);
+          else it.circle(cx - 16 + i * 16, 210, 5, c_muted);
+        }
+        return;
+      }
+
+      // Pick the words and the colour for the state (dabwrong_logic.h, tested in tests/)
+      const auto st = dabwrong::screen_state(z, t, target, tol, id(trend), ${trend_band}, ${nearly_band});
+      const char *label = st.label;
+      const bool dark_band = st.dark_band;   // white text on the blue and red bands
+      Color accent = c_muted;
+      switch (st.accent) {
+        case dabwrong::ACCENT_BLUE: accent = c_blue; break;
+        case dabwrong::ACCENT_GREEN: accent = c_green; break;
+        case dabwrong::ACCENT_AMBER: accent = c_amber; break;
+        case dabwrong::ACCENT_RED: accent = c_red; break;
+        default: break;
+      }
+
+      // Ready: the screen flashes green for a while after the alert, then stays on a green band
+      const bool flashing = z == 2 && (int32_t) (id(flash_until) - now) > 0;
+      const bool flash_on = flashing && blink;
+      Color ink = c_white;
+      if (flash_on) {
+        it.fill(c_green);
+        ink = c_black;
+      }
+
+      // State band across the top
+      if (!flash_on) it.filled_rectangle(0, 0, W, 32, accent);
+      const Color band_ink = dark_band ? c_white : c_black;
+      it.print(cx, 16, id(font_state), flash_on ? c_black : band_ink, TextAlign::CENTER, label);
+
+      // Home Assistant link: a small dot in the top right corner
+      it.filled_circle(W - 7, 6, 2, id(ha_link).state ? band_ink : c_track);
+
+      // Big live temperature
+      if (have_t) it.printf(cx, 84, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
+      else it.print(cx, 84, id(font_temp), c_muted, TextAlign::CENTER, "--");
+
+      // Target, or a warning when the sensor itself is too hot
+      if (head_hot) {
+        if (blink) it.print(cx, 128, id(font_small), flash_on ? c_black : c_purple, TextAlign::CENTER, "Sensor hot");
+      } else if (id(demo_mode).state) {
+        // Demo mode: say so where the target usually goes, in cyan, so fake readings never pass for real ones
+        it.printf(cx, 128, id(font_small), flash_on ? c_black : c_cyan, TextAlign::CENTER,
+                  "Demo  target %.0f°", target);
+      } else {
+        it.printf(cx, 128, id(font_small), flash_on ? c_black : c_muted, TextAlign::CENTER,
+                  "Target %.0f° ±%.0f", target, tol);
+      }
+
+      // Gauge: idle point on the left, far too hot on the right, ready window in green
+      const float lo = ${idle_below};
+      const float hi = target + tol + ${hot_span};
+      const int x0 = 10, x1 = W - 10, y = 152, h = 10;
+      auto xpos = [&](float v) {
+        float f = (v - lo) / std::max(hi - lo, 1.0f);
+        f = std::min(std::max(f, 0.0f), 1.0f);
+        return x0 + (int) roundf(f * (x1 - x0));
+      };
+      it.filled_rectangle(x0, y, x1 - x0, h, flash_on ? c_black : c_track);
+      const int w0 = xpos(target - tol), w1 = xpos(target + tol);
+      it.filled_rectangle(w0, y, std::max(w1 - w0, 2), h, flash_on ? c_black : Color(0x0E, 0x5C, 0x2C));
+      if (have_t && z > 0) {
+        const int xn = xpos(t);
+        it.filled_rectangle(x0, y, std::max(xn - x0, 1), h, flash_on ? c_black : accent);
+        it.filled_rectangle(xn - 1, y - 5, 3, h + 10, ink);
+      }
+
+      // Bottom line: battery on the left, "Muted" on the right while the buzzer is off
+      const Color foot = flash_on ? c_black : c_muted;
+      const float bat = id(battery_level).state;
+      if (id(charging).state) it.print(10, 226, id(font_small), foot, TextAlign::CENTER_LEFT, "Charging");
+      else if (!std::isnan(bat)) {
+        const Color bat_ink = flash_on ? c_black : (bat < 15 ? c_red : c_muted);
+        it.rectangle(10, 220, 22, 12, bat_ink);
+        it.filled_rectangle(32, 223, 2, 6, bat_ink);
+        it.filled_rectangle(12, 222, std::max((int) roundf(bat / 100.0f * 18), 1), 8, bat_ink);
+        it.printf(38, 226, id(font_small), bat_ink, TextAlign::CENTER_LEFT, "%.0f%%", bat);
+      }
+      if (!id(sound_on).state) it.print(W - 10, 226, id(font_small), flash_on ? c_black : c_amber, TextAlign::CENTER_RIGHT, "Muted");
