@@ -16,7 +16,8 @@
 #   Button A (the big M5 button under the screen) works like the Atom's face button,
 #     except that the first click only shows the profile in use ("Press again to change");
 #     clicks while it's on show pick the next profile and make it the target. Hold 1-3 s
-#     to edit the profile.
+#     to edit the profile. After High comes Household: one plain screen with the reading
+#     to a tenth of a degree, no target and no alerts (docs/usage.md#household-profile).
 #   Button B (on the right side) turns the buzzer on or off at once. The Buzzer switch in
 #     Home Assistant does the same, and the screen shows "Muted" while it's off.
 #   The power button (on the left side): a short press shows the next screen layout, or only wakes the screen if it's dark. Held about 4 seconds it
@@ -386,8 +387,7 @@ script:
             id(profile_until) = now + 4000;
             id(peek_until) = id(profile_until);
             // The profile in use's own beep, so the first click is as easy to hear as the rest
-            static const char *const beeps[] = {"low", "medium", "high"};
-            id(play_sound).execute(std::string(beeps[std::min(id(profile_sel), 2)]));
+            id(play_sound).execute(std::string(dabwrong::profile_beep(id(profile_sel))));
             return;
           }
           id(select_profile).execute(dabwrong::next_profile(id(profile_sel)));
@@ -819,13 +819,22 @@ font:
     size: 14
     glyphs: " ACDEFGHIKLMNOPRSTUWY"
 
+  # The Household reading, with tenths: a size smaller than font_temp so "36.6°" fits
+  - file:
+      type: gfonts
+      family: JetBrains Mono
+      weight: 700
+    id: font_house
+    size: 40
+    glyphs: "+-.0123456789°"
+
   - file:
       type: gfonts
       family: Figtree
       weight: 600
     id: font_small
     size: 14
-    glyphs: " %+-.0123456789°±BCDHMPRSTUabcdefghiklmnoprstuy"
+    glyphs: " %+-.0123456789°±BCDEHMNPRSTUabcdefghiklmnoprstuvy"
 
 display:
   - platform: mipi_spi
@@ -917,26 +926,39 @@ display:
         return;
       }
 
-      // Picking a profile with the button: its name, temperature and place in the three,
-      // in the profile's colour (Low green, Medium orange, High red)
+      // The Household reading: tenths up to 99.9, whole degrees past that
+      auto house_reading = [&](int y, Color col) {
+        if (!have_t) it.print(cx, y, id(font_house), col, TextAlign::CENTER, "--");
+        else if (id(at_limit)) it.printf(cx, y, id(font_house), col, TextAlign::CENTER, "%.0f+", t);
+        else if (t > -9.95f && t < 99.95f) it.printf(cx, y, id(font_house), col, TextAlign::CENTER, "%.1f°", t);
+        else it.printf(cx, y, id(font_house), col, TextAlign::CENTER, "%.0f°", t);
+      };
+
+      // Picking a profile with the button: its name, temperature and place in the four,
+      // in the profile's colour (Low green, Medium orange, High red, Household white).
+      // Household shows the live reading in place of a target.
       if ((int32_t) (id(profile_until) - now) > 0) {
         const int p = dabwrong::profile_to_start(id(profile_sel));
+        const bool house = dabwrong::is_household(p);
         const auto rgb = dabwrong::profile_rgb(p);
         const Color accent(rgb.r, rgb.g, rgb.b);
         it.filled_rectangle(0, 0, W, 32, accent);
         it.print(cx, 16, id(font_state), c_black, TextAlign::CENTER, dabwrong::profile_label(p));
-        it.printf(cx, 90, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
-                  dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
+        if (house) house_reading(90, accent);
+        else
+          it.printf(cx, 90, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
+                    dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
         if (id(peek_until) == id(profile_until)) {
           // The first click: the profile in use, nothing changed yet
           it.print(cx, 150, id(font_small), c_white, TextAlign::CENTER, "Press again");
           it.print(cx, 170, id(font_small), c_white, TextAlign::CENTER, "to change");
         } else {
-          it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Target set");
+          it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, house ? "No alerts" : "Target set");
         }
         for (int i = 0; i < dabwrong::PROFILE_COUNT; i++) {
-          if (i == p) it.filled_circle(cx - 16 + i * 16, 210, 5, accent);
-          else it.circle(cx - 16 + i * 16, 210, 5, c_muted);
+          const int dx = cx - (dabwrong::PROFILE_COUNT - 1) * 8 + i * 16;
+          if (i == p) it.filled_circle(dx, 210, 5, accent);
+          else it.circle(dx, 210, 5, c_muted);
         }
         return;
       }
@@ -969,7 +991,9 @@ display:
       // show only the colours and the temperature (and still flash when ready).
       const int layout = std::min(std::max((int) id(screen_layout).active_index().value_or(0), 0), 4);
       const int kind = layout <= 1 ? 0 : layout <= 3 ? 1 : 2;   // 0 glass, 1 ring, 2 graph
-      const bool minimal = layout == 1 || layout == 3;
+      // Household is one plain screen, whichever layout is picked
+      const bool house = dabwrong::is_household(id(profile_sel));
+      const bool minimal = !house && (layout == 1 || layout == 3);
       const char *label = "";
       if (have_t && z > 0 && id(trend) > ${trend_band}) label = "HEATING";
       else if (have_t && z > 0 && id(trend) < -${trend_band}) label = "COOLING";
@@ -980,6 +1004,7 @@ display:
       } else if (minimal) {
         label = "";
       }
+      if (house) label = "HOUSEHOLD";
 
       // Colours shared by every layout. The fill fades from green through amber to red as
       // it nears the target, and a reading over the target reddens, all red at 60 °C over.
@@ -1023,7 +1048,20 @@ display:
         }
       };
 
-      if (kind == 1) {
+      if (house) {
+        // ---- Household: the reading and nothing to do with dabs ----
+        it.print(cx, 20, id(font_state), c_muted, TextAlign::CENTER, label);
+        if (id(ha_link).state) it.filled_circle(W - 7, 6, 2, ink);
+        house_reading(100, ink);
+        if (head_hot) {
+          if (blink) it.print(cx, 150, id(font_small), ink, TextAlign::CENTER, "Sensor hot");
+        } else if (id(demo_mode).state) {
+          it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Demo");
+        } else {
+          it.printf(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Emissivity %.2f", id(house_emissivity).state);
+        }
+        if (have_t && id(reading_steady).state) it.print(cx, 172, id(font_small), c_muted, TextAlign::CENTER, "Steady");
+      } else if (kind == 1) {
         // ---- Ring: a gauge round the temperature that fills as it nears the target ----
         // Minimal: the ring and the number in the middle of the screen, nothing else
         const int rcx = cx, rcy = minimal ? 120 : 106, r_out = minimal ? 64 : 62, r_in = minimal ? 52 : 50;

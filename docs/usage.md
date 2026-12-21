@@ -20,13 +20,15 @@
 | Top centre LED blinking white every 2 seconds | Demo mode is on: the readings are simulated |
 | Numbers scrolling across | the temperature of the profile you just picked with the button, in its colour: green Low, orange Medium, red High |
 | 1, 2 or 3 dots across the middle row | which profile that is, in the same colour |
+| A white house outline | you picked the Household profile |
+| White numbers scrolling past, over and over | the Household profile's live reading, in whole degrees |
 | The same number again and again | edit mode: tap to add 5 °C, double-tap to take 5 °C off |
 
 ## The button
 
 Press the whole face of the Atom Matrix.
 
-- **Single click:** picks the next temperature profile: Low, then Medium, then High, then Low again, and makes its temperature your Target temperature straight away. There's nothing to start: DabWrong always watches for the target, so the ready alert comes as soon as the banger reaches it (on the way down after the heat soak, with Alert when on Cooling down). The temperature shows at once and scrolls across the grid (about a second), then 1, 2 or 3 dots across the middle row show which profile it is for 2 more seconds. Low is green, Medium orange and High red. The buzzer gives one short beep that is higher for each step up: Low, Medium, High.
+- **Single click:** picks the next profile: Low, then Medium, then High, then [Household](#household-profile), then Low again. A dab profile's temperature becomes your Target temperature straight away. There's nothing to start: DabWrong always watches for the target, so the ready alert comes as soon as the banger reaches it (on the way down after the heat soak, with Alert when on Cooling down). The temperature shows at once and scrolls across the grid (about a second), then 1, 2 or 3 dots across the middle row show which profile it is for 2 more seconds. Low is green, Medium orange and High red. The buzzer gives one short beep that is higher for each step up: Low, Medium, High, Household.
 - **Double click:** the same as two clicks, so it moves on two profiles.
 - **Hold 1 to 3 seconds:** edits the profile on show. Its temperature keeps showing in its colour. Tap to add 5 °C, double-tap to take 5 °C off, and hold again for a second or more to finish (or leave it 20 seconds). The new temperature is saved straight away, the same as changing the setting in Home Assistant. If it's the profile that's picked, your Target temperature changes with it.
 - **Single click during an alert:** stops the ready flash, the dunk flash and the buzzer, and leaves the profile alone.
@@ -37,6 +39,7 @@ Press the whole face of the Atom Matrix.
 | Low | 230 °C | Low profile |
 | Medium | 260 °C | Medium profile |
 | High | 300 °C | High profile |
+| Household | no target | Household emissivity |
 
 Change the three temperatures on the device (hold the button) or in Home Assistant (on the device page under Configuration) to suit your banger and your calibration. The ready window and alerts stay as you set them. Picking a profile is the same as typing its temperature into Target temperature, so Home Assistant and the dashboard follow it. Profile in Home Assistant shows the one picked on the device, and choosing one there picks it on the device too. After a restart the target goes back to the picked profile's temperature.
 
@@ -54,7 +57,7 @@ With a buzzer (built into the StickC Plus, optional on the Atoms), each sound is
 
 | Sound | When |
 | --- | --- |
-| One beep, higher for each profile | you pick Low, Medium or High |
+| One beep, higher for each profile | you pick Low, Medium, High or Household |
 | A quick rising chirp | a heat-up starts (the reading climbs past the idle point) |
 | Three short high beeps | stop the torch, from the heat soak coach |
 | A rising jingle with a high finish | ready |
@@ -88,6 +91,19 @@ If you heat the banger well past your target and let it cool down to it (Alert w
 A second only counts when two readings in a row are over the line, so the torch's flame drifting into view for a moment doesn't count. If you stop early, Heat soak in Home Assistant reads Short soak; put the torch back on and the seconds already soaked still count. The next heat-up starts afresh once it has cooled below the ready window. The soak line never goes above 360 °C, so a sensor that tops out near 370 °C can still reach it.
 
 The starting values come from the first heat-ups on a StickC Plus with a 5° GY-906-DCI at lowered gain, aimed at a quartz banger with a 290 °C target: a well-soaked heat-up stayed over 330 °C for close to a minute and cooled at about 2 °C a second, and a 37 second test that only reached 334 °C cooled at about 5 °C a second. Change Soak above target and Soak time to suit your banger and torch. Turn Heat soak coach off if you dab on the way up.
+
+## Household profile
+
+Household is the fourth profile, after High: a plain thermometer for things around the house, such as a baby's bath, a pan of oil, the fridge, a radiator or a sore knee. Click to it as you would any profile (or pick Household under Profile in Home Assistant).
+
+- **What it shows:** the live reading and nothing else. The StickC Plus and the AtomS3 show it to a tenth of a degree up to 99.9 °C ("36.6°") and in whole degrees past that, with HOUSEHOLD at the top, the Household emissivity underneath and "Steady" once it holds still. Any screen layout gives the same plain screen. The Atom Matrix scrolls the reading past in white, over and over.
+- **What it leaves out:** no target, ready window, Hold at target, alerts, heat soak coach, Ready in countdown, dunk alarm or heating and cooling sounds. State reads Household, so the phone alert never fires and the [session log](home-assistant.md#session-log) doesn't count it (picking Household during a session ends that session). The banger cooling time isn't learned from it.
+- **What it keeps:** your Target temperature and the three dab profiles, untouched for when you click back to Low. The calibration (Temperature gain and offset) still applies, and so do the sensor reset, Sensor hot and the "+" at the sensor's limit.
+- **Emissivity:** set **Household emissivity** in Home Assistant (Configuration, or the dashboard while Household is picked) to the surface you point it at. 0.95 suits skin, food, water, paint, wood, fabric, paper and plastic. Shiny metal (a stainless pan, foil) reflects the room and reads far too low on any IR thermometer: stick a strip of masking tape to it and read the tape. Household emissivity scales your banger's Emissivity, which was calibrated on quartz, so a DCI sensor with its gain lowered (its Emissivity near 0.53) still reads true: it uses Emissivity x Household emissivity / 0.95.
+- **Aim:** the 5° sensor reads a spot about a twelfth of the distance across (1 cm at 12 cm), so hold it close to small things. It reads the surface, not the inside: stir a drink or a bath first.
+- **Not a medical thermometer:** use it for a rough idea, not to check a fever.
+
+Hold the button on Household to see the profile again; there's no temperature to edit. Calibrate in a dab profile, as before.
 
 ## Demo mode
 

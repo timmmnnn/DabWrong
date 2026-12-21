@@ -210,6 +210,32 @@ views:
                   - unknown
             grid_options:
               columns: 12
+          # The Household profile: a plain thermometer for things around the house. Its
+          # emissivity is the surface's; shown while Household is picked.
+          - type: tile
+            entity: number.dabwrong_household_emissivity
+            name: Household emissivity
+            icon: mdi:home-thermometer
+            features:
+              - type: numeric-input
+                style: buttons
+            visibility:
+              - condition: state
+                entity: select.dabwrong_profile
+                state: Household
+            grid_options:
+              columns: 12
+          - type: markdown
+            content: >-
+              **Household** shows a plain reading with no target, alerts, coach or countdown.
+              0.95 suits skin, food, water, paint, wood, fabric and plastic. Shiny metal reads
+              low on any IR thermometer: read a strip of masking tape stuck to it.
+            visibility:
+              - condition: state
+                entity: select.dabwrong_profile
+                state: Household
+            grid_options:
+              columns: 12
           # A target the sensor can't reach would never alert. Raise "above" to about 360
           # if you've lowered the sensor chip's gain.
           - type: markdown

@@ -153,15 +153,16 @@ light:
 
               // Picking a profile with the button: its temperature scrolls across in the profile's
               // colour (Low green, Medium orange, High red), starting with the first digit showing,
-              // then 1, 2 or 3 dots across the middle row show which profile it is.
+              // then 1, 2 or 3 dots across the middle row show which profile it is. Household has
+              // no temperature to scroll: its white house shows at once.
               if ((int32_t) (id(profile_until) - now) > 0) {
                 const int p = id(profile_sel);
                 const auto rgb = dabwrong::profile_rgb(p);
                 const Color c(rgb.r, rgb.g, rgb.b);
-                {
-                  const int temp = (int) lroundf(dabwrong::profile_temp(p, id(profile_low).state,
-                                                                       id(profile_medium).state,
-                                                                       id(profile_high).state));
+                const float pt = dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state,
+                                                        id(profile_high).state);
+                if (!std::isnan(pt)) {
+                  const int temp = (int) lroundf(pt);
                   const int frame = dabwrong::SCROLL_FIRST_FRAME + (int) ((now - id(profile_picked_ms)) / ${scroll_ms});
                   if (frame < dabwrong::scroll_frames(temp)) {
                     const uint32_t digits = dabwrong::scroll_frame(temp, frame);
@@ -173,6 +174,17 @@ light:
                 const uint32_t dots = dabwrong::profile_dots(p);
                 for (int i = 0; i < 25; i++)
                   if (dots & (1u << i)) it[i] = c;
+                return;
+              }
+
+              // Household: the reading scrolls past in white, over and over (whole degrees, 0 to 999)
+              if (dabwrong::is_household(id(profile_sel)) && !std::isnan(t)) {
+                const int v = std::min(std::max((int) lroundf(t), 0), 999);
+                const int frame = dabwrong::edit_scroll_frame(v, now, ${scroll_ms});
+                const uint32_t digits = dabwrong::scroll_frame(v, frame);
+                for (int i = 0; i < 25; i++)
+                  if (digits & (1u << i)) it[i] = Color(255, 255, 255);
+                if (head_hot && ((now / 500) % 2) == 0) { it[0] = Color(180, 0, 255); it[4] = Color(180, 0, 255); }
                 return;
               }
 
@@ -237,7 +249,7 @@ globals:
   - id: dunk_until         # millis() until which the grid flashes cyan for the dunk alarm
     type: uint32_t
     initial_value: '0'
-  - id: profile_sel        # the profile picked with the button: 0 Low, 1 Medium, 2 High, -1 none yet
+  - id: profile_sel        # the profile picked with the button: 0 Low, 1 Medium, 2 High, 3 Household, -1 none yet
     type: int
     restore_value: true
     initial_value: '-1'
@@ -446,6 +458,23 @@ number:
     optimistic: true
     entity_category: config
 
+  # The Household profile's emissivity: that of the surface you point it at, not the
+  # banger's. 0.95 suits skin, food, water, paint, wood, fabric and plastic. It scales the
+  # Emissivity above (dabwrong::household_emissivity), so the banger calibration, and the
+  # sensor chip's lowered gain if you changed it, still count. Shiny metal can't be read
+  # well by any IR thermometer: put a bit of masking tape on it and read the tape.
+  - platform: template
+    id: house_emissivity
+    name: Household emissivity
+    icon: mdi:home-thermometer
+    min_value: 0.5
+    max_value: 1.0
+    step: 0.01
+    initial_value: 0.95
+    restore_value: true
+    optimistic: true
+    entity_category: config
+
   - platform: template
     id: temp_offset
     name: Temperature offset
@@ -571,6 +600,7 @@ select:
       - "Low"
       - "Medium"
       - "High"
+      - "Household"
     optimistic: true
     on_value:
       - lambda: |-
@@ -598,6 +628,7 @@ select:
       - "Low profile"
       - "Medium profile"
       - "High profile"
+      - "Household profile"
       - "Heating"
       - "Stop torch"
       - "Ready"
@@ -610,6 +641,7 @@ select:
       - lambda: |-
           static const char *const names[][2] = {
               {"Low profile", "low"}, {"Medium profile", "medium"}, {"High profile", "high"},
+              {"Household profile", "household"},
               {"Heating", "heat"}, {"Stop torch", "stop"}, {"Ready", "ready"},
               {"Cooled past target", "cooled"}, {"Dunk alarm", "dunk"},
               {"Sensor not answering", "error"}};
@@ -763,7 +795,11 @@ sensor:
                 - lambda: |-
                     // Sensor runs at emissivity 1.0; correct in software so the
                     // Emissivity number can be changed live without EEPROM writes.
-                    float t = dabwrong::correct_emissivity(x, id(emissivity).state, id(head_temp).state);
+                    // Household swaps the banger's emissivity for the surface's.
+                    const float e = dabwrong::is_household(id(profile_sel))
+                        ? dabwrong::household_emissivity(id(emissivity).state, id(house_emissivity).state)
+                        : id(emissivity).state;
+                    float t = dabwrong::correct_emissivity(x, e, id(head_temp).state);
                     id(raw_reading).publish_state(x);
                     id(at_limit) = dabwrong::track_sensor_limit(id(limit_last), id(limit_still), x);
                     id(uncal_reading).publish_state(t);
@@ -936,7 +972,7 @@ text_sensor:
 # ---------- Logic ----------
 script:
   # Every sound in one place, each kept short. A profile is one beep that is higher for
-  # each step up (Low, Medium, High), and a few effects mark the moments that matter.
+  # each step up (Low, Medium, High, Household), and a few effects mark the moments that matter.
   # Buzzer off silences them all (except the blip that says it just went off), and Buzzer
   # volume sets how loud. Something you pressed plays at once; a background sound (heating,
   # cooled past target) doesn't cut off an alert that's still playing.
@@ -953,7 +989,7 @@ script:
       - wait_until:
           condition:
             lambda: |-
-              const bool beep = sound == "low" || sound == "medium" || sound == "high";
+              const bool beep = dabwrong::is_profile_beep(sound);
               return !beep || !id(profile_beep_playing) || !id(beeper).is_playing() ||
                      millis() - id(profile_beep_ms) > 40;
           timeout: 300ms
@@ -964,6 +1000,7 @@ script:
               {"low", 3, "low:d=16,o=6,b=200:c"},
               {"medium", 3, "medium:d=16,o=6,b=200:g"},
               {"high", 3, "high:d=16,o=7,b=200:c"},
+              {"household", 3, "household:d=16,o=7,b=200:g"},
               {"edit", 3, "edit:d=32,o=6,b=200:c,e,g"},
               {"done", 3, "done:d=32,o=6,b=200:g,e"},
               {"up", 3, "up:d=32,o=7,b=200:d"},
@@ -994,7 +1031,7 @@ script:
             id(beeper).stop();   // play() is ignored while something is playing
           }
           playing_rank = tune->rank;
-          id(profile_beep_playing) = sound == "low" || sound == "medium" || sound == "high";
+          id(profile_beep_playing) = dabwrong::is_profile_beep(sound);
           id(profile_beep_ms) = millis();
           id(beeper).play(tune->rtttl);
   # ---------- Sensor reset ----------
@@ -1125,6 +1162,17 @@ script:
     mode: restart
     then:
       - lambda: |-
+          // Household: a plain thermometer. No states, alerts or dunk alarm; State reads Household.
+          if (dabwrong::is_household(id(profile_sel))) {
+            id(zone) = dabwrong::ZONE_IDLE;
+            id(session_hot) = false;
+            if (id(state_text).state != "Household") {
+              id(flash_until) = 0;
+              id(dunk_until) = 0;
+              id(state_text).publish_state("Household");
+            }
+            return;
+          }
           // The decisions are in dabwrong_logic.h (tested in tests/); this applies them.
           const dabwrong::Settings settings{
               id(target_temp).state,
@@ -1206,7 +1254,16 @@ script:
     then:
       - lambda: |-
           const uint32_t now = millis();
+          const bool was_house = dabwrong::is_household(id(profile_sel));
           id(profile_sel) = p;
+          // Into or out of Household: start the state afresh, so State and the alerts follow
+          if (was_house != dabwrong::is_household(p)) {
+            id(zone) = -1;
+            id(session_hot) = false;
+            id(flash_until) = 0;
+            id(dunk_until) = 0;
+            id(evaluate).execute();
+          }
           if (id(profile_select).active_index().value_or(99) != (size_t) p) {
             auto sel = id(profile_select).make_call();
             sel.set_index(p);
@@ -1218,6 +1275,13 @@ script:
           const int scroll = std::isnan(t) ? 0 : dabwrong::scroll_shown_frames((int) lroundf(t)) * ${scroll_ms};
           id(profile_picked_ms) = now;
           id(profile_until) = now + scroll + ${dots_seconds} * 1000;
+          if (dabwrong::is_household(p)) {
+            // No target to set: the Target temperature stays for the next dab profile
+            ESP_LOGI("profile", "Household profile picked: plain readings, no alerts");
+            id(profile_announce) = true;
+            id(play_sound).execute(std::string(dabwrong::profile_beep(p)));
+            return;
+          }
           if (std::isnan(t)) return;
           // Picking it sets it: the profile's temperature is the target straight away
           ESP_LOGI("profile", "%s profile picked: target %.0f °C", dabwrong::profile_name(p), t);
@@ -1226,8 +1290,7 @@ script:
           call.perform();
           id(profile_announce) = true;
           // One beep, higher for each profile
-          static const char *const beeps[] = {"low", "medium", "high"};
-          id(play_sound).execute(std::string(beeps[p]));
+          id(play_sound).execute(std::string(dabwrong::profile_beep(p)));
       - if:
           condition:
             lambda: return id(profile_announce);
@@ -1237,7 +1300,9 @@ script:
                 event: esphome.dab_profile
                 data:
                   profile: !lambda 'return std::string(dabwrong::profile_name(id(profile_sel)));'
-                  target: !lambda 'return to_string((int) id(target_temp).state);'
+                  target: !lambda |-
+                    if (dabwrong::is_household(id(profile_sel))) return std::string("");
+                    return to_string((int) id(target_temp).state);
 
   # After a restart, or when the picked profile's temperature changes: Profile in Home
   # Assistant shows the picked profile and the Target temperature is its temperature
@@ -1280,6 +1345,13 @@ script:
           const uint32_t now = millis();
           if ((int32_t) (id(press_ignore_until) - now) > 0) return;
           const int p = dabwrong::profile_to_start(id(profile_sel));
+          // Household has no temperature to edit: show it instead
+          if (dabwrong::is_household(p)) {
+            id(edit_until) = 0;
+            id(profile_picked_ms) = now - 600000;
+            id(profile_until) = now + ${dots_seconds} * 1000;
+            return;
+          }
           id(profile_sel) = p;
           if ((int32_t) (id(edit_until) - now) > 0) {
             // Finished: show the profile's dots for a moment
@@ -1305,6 +1377,7 @@ script:
     then:
       - lambda: |-
           const int p = dabwrong::profile_to_start(id(profile_sel));
+          if (dabwrong::is_household(p)) return;
           number::Number *num = id(profile_low);
           if (p == 1) num = id(profile_medium);
           else if (p == 2) num = id(profile_high);
@@ -1460,9 +1533,23 @@ interval:
           static float last = NAN;
           static dabwrong::Countdown countdown;
           static int shown_before = -1;
+          static dabwrong::SoakMemory soak;
           const float t = id(surface_c);
           id(trend) = dabwrong::next_trend(id(trend), t, last);
           last = t;
+          // Household: no countdown, cooling lessons or heat soak coach
+          if (dabwrong::is_household(id(profile_sel))) {
+            countdown = dabwrong::Countdown{};
+            shown_before = -1;
+            soak = dabwrong::SoakMemory{};
+            id(soak_phase) = soak.phase;
+            id(soak_secs) = 0;
+            if (!std::isnan(id(ready_in).state)) id(ready_in).publish_state(NAN);
+            const char *idle = dabwrong::soak_name(soak.phase);
+            if (!id(soak_text).has_state() || id(soak_text).state != idle) id(soak_text).publish_state(idle);
+            if (!id(soak_seconds).has_state() || id(soak_seconds).state != 0) id(soak_seconds).publish_state(0);
+            return;
+          }
           const auto out = dabwrong::countdown_step(countdown, t, id(trend), millis(), id(target_temp).state,
                                                     id(tolerance).state, id(ready_hold).state, id(cool_tau).state,
                                                     id(cool_sessions));
@@ -1485,7 +1572,6 @@ interval:
           }
 
           // Heat soak coach (dabwrong::soak_step, tested in tests/)
-          static dabwrong::SoakMemory soak;
           bool cue = false;
           if (id(soak_on).state) {
             const dabwrong::SoakSettings ss{
