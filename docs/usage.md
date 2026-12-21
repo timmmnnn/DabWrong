@@ -26,7 +26,7 @@
 
 Press the whole face of the Atom Matrix.
 
-- **Single click:** picks the next temperature profile: Low, then Medium, then High, then Low again, and makes its temperature your Target temperature straight away. There's nothing to start: DabWrong always watches for the target, so the ready alert comes as soon as the banger reaches it (on the way down after the heat soak, with Alert when on Cooling down). The temperature shows at once and scrolls across the grid (about a second), then 1, 2 or 3 dots across the middle row show which profile it is for 2 more seconds. Low is green, Medium orange and High red. The buzzer pips the same number of times.
+- **Single click:** picks the next temperature profile: Low, then Medium, then High, then Low again, and makes its temperature your Target temperature straight away. There's nothing to start: DabWrong always watches for the target, so the ready alert comes as soon as the banger reaches it (on the way down after the heat soak, with Alert when on Cooling down). The temperature shows at once and scrolls across the grid (about a second), then 1, 2 or 3 dots across the middle row show which profile it is for 2 more seconds. Low is green, Medium orange and High red. The buzzer gives one short beep that is higher for each step up: Low, Medium, High.
 - **Double click:** the same as two clicks, so it moves on two profiles.
 - **Hold 1 to 3 seconds:** edits the profile on show. Its temperature keeps showing in its colour. Tap to add 5 °C, double-tap to take 5 °C off, and hold again for a second or more to finish (or leave it 20 seconds). The new temperature is saved straight away, the same as changing the setting in Home Assistant. If it's the profile that's picked, your Target temperature changes with it.
 - **Single click during an alert:** stops the ready flash, the dunk flash and the buzzer, and leaves the profile alone.
@@ -46,7 +46,25 @@ On the M5StickC Plus and the AtomS3, the first click only shows the profile in u
 
 While you calibrate, the StickC and the AtomS3 say "Steady" on the screen once the reading has held within 3 °C for 30 seconds, which is the moment to take a point.
 
-A single click waits a moment before it acts, to tell it apart from a double tap in edit mode. The profile dots need LED alerts on; the pips need the buzzer.
+A single click waits a moment before it acts, to tell it apart from a double tap in edit mode. The profile dots need LED alerts on; the beep needs the buzzer.
+
+## Sounds
+
+With a buzzer (built into the StickC Plus, optional on the Atoms), each sound is short and means one thing:
+
+| Sound | When |
+| --- | --- |
+| One beep, higher for each profile | you pick Low, Medium or High |
+| A quick rising chirp | a heat-up starts (the reading climbs past the idle point) |
+| Three short high beeps | stop the torch, from the heat soak coach |
+| A rising jingle with a high finish | ready |
+| A soft falling three-note tone | it has cooled out of the bottom of the ready window |
+| Two falling "bloops" | the dunk alarm, if it's on |
+| A low, wobbling double buzz | the sensor still isn't answering 30 seconds after it stopped, so its own resets haven't helped |
+| A tiny click | the StickC's screen layout changes |
+| Two notes up, or two down | the buzzer goes on, or off (StickC button B) |
+
+**Buzzer** in Home Assistant turns them all off, **Buzzer volume** (10 to 100 %, 80 % to start) sets how loud, and **Try a sound** plays any of them so you can hear them. Something you press always plays at once; the heating and cooled sounds don't cut off an alert that's still playing.
 
 ## The Ready in countdown
 
@@ -64,7 +82,7 @@ How close it is: replayed on four cool-downs from a real StickC Plus, the countd
 If you heat the banger well past your target and let it cool down to it (Alert when on Cooling down), the coach tells you when it has soaked long enough to stop the torch. Heating past the target and holding it there warms the whole piece of quartz, not just the surface the sensor sees, so it then cools slowly and evenly and stays at the target longer.
 
 1. Torch the banger. On the AtomS3 and StickC Plus the top line reads Soaking once it's over the soak line (your target plus **Soak above target**, 40 °C to start), and the line under the temperature counts the seconds, "Soak 6 of 10 s".
-2. Once it has been over the line for **Soak time** (10 seconds to start), the screen flashes purple with STOP TORCH, the buzzer beeps three times and Home Assistant gets an `esphome.dab_soaked` event. The Atom Matrix grid flashes purple.
+2. Once it has been over the line for **Soak time** (10 seconds to start), the screen flashes purple with STOP TORCH, the buzzer plays the stop-torch sound and Home Assistant gets an `esphome.dab_soaked` event. The Atom Matrix grid flashes purple.
 3. Take the torch away. As soon as it starts to cool the cue gives way to the usual countdown, "Ready in 30 s", and the ready alert comes when it reaches the target.
 
 A second only counts when two readings in a row are over the line, so the torch's flame drifting into view for a moment doesn't count. If you stop early, Heat soak in Home Assistant reads Short soak; put the torch back on and the seconds already soaked still count. The next heat-up starts afresh once it has cooled below the ready window. The soak line never goes above 360 °C, so a sensor that tops out near 370 °C can still reach it.

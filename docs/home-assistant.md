@@ -21,6 +21,8 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | Low profile, Medium profile, High profile | 90 to 370 °C | 230, 260 and 300 °C | the temperatures the button on the device picks from, also editable on the device by holding the button; see [usage](usage.md#the-button) |
 | LED alerts | on or off | on | the grid at all |
 | Buzzer | on or off | on | sound on the device, if a buzzer is fitted |
+| Buzzer volume | 10 to 100 % | 80 % | how loud the buzzer is |
+| Try a sound | select | | plays one of the device's sounds; see [usage](usage.md#sounds) |
 | Test alert | button | | plays the ready alert to check the grid, buzzer and automation |
 | Demo mode | on or off | off, and off after every restart | plays a simulated session in place of the sensor; see [usage](usage.md#demo-mode) |
 | Reset sensor | button | | resets the sensor by hand, the same way the device does by itself when the sensor stops answering (diagnostic); see [troubleshooting](troubleshooting.md#the-sensor-stops-answering) |
