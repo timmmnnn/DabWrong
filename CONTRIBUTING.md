@@ -31,7 +31,7 @@ esphome compile dabwrong.yaml
 
 Those are dummy secrets, the same kind the build check uses, so you can compile without your real Wi-Fi details. Use [secrets.example.yaml](firmware/secrets.example.yaml) when you build for a real device.
 
-If you change anything shared, compile all four configs: `dabwrong.yaml`, `dabwrong-atoms3.yaml`, `dabwrong-web.yaml` and `dabwrong-atoms3-web.yaml`. The two `-web` builds go to the browser installer, so they must never contain a secret. `secrets.yaml` is ignored by git; keep it that way.
+If you change anything shared, compile all six configs: `dabwrong.yaml`, `dabwrong-atoms3.yaml`, `dabwrong-stickc-plus.yaml` and their three `-web` versions. The `-web` builds go to the browser installer, so they must never contain a secret. `secrets.yaml` is ignored by git; keep it that way.
 
 If your copy has a `tests/` folder, also run the logic tests. They need only a C++ compiler:
 

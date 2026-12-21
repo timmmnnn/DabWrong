@@ -29,6 +29,10 @@ The check reads `https://timmmnnn.github.io/DabWrong/manifest.json`. That file i
 
 From the first release that includes it, the page also installs the AtomS3 build ([firmware/dabwrong-atoms3-web.yaml](../firmware/dabwrong-atoms3-web.yaml)). ESP Web Tools picks the right file for the board you plug in, and updates work the same way.
 
+### M5StickC Plus
+
+From the first release that includes it, the page has a second button, **Install on StickC Plus**, for [firmware/dabwrong-stickc-plus-web.yaml](../firmware/dabwrong-stickc-plus-web.yaml). It's a separate button because the StickC Plus and the Atom Matrix have the same ESP32 chip, and ESP Web Tools can only tell boards apart by chip. For the same reason it has its own manifest, `manifest-stickc-plus.json`, and a StickC checks that one for updates, so it's never offered the Atom Matrix build. Until a release has StickC files, the page leaves the button out.
+
 ## How the shared build differs
 
 The page installs [firmware/dabwrong-web.yaml](../firmware/dabwrong-web.yaml), or [firmware/dabwrong-atoms3-web.yaml](../firmware/dabwrong-atoms3-web.yaml) on an AtomS3. Each loads your-own-build config ([firmware/dabwrong.yaml](../firmware/dabwrong.yaml) or [firmware/dabwrong-atoms3.yaml](../firmware/dabwrong-atoms3.yaml)) and [firmware/prebuilt.yaml](../firmware/prebuilt.yaml), which changes only these:
@@ -47,8 +51,8 @@ To add an API key later, build your own copy from `dabwrong.yaml` and install it
 
 1. **One-time:** Settings > Pages > Build and deployment > Source: **GitHub Actions**.
 2. Create a GitHub release with a tag like `v0.2.0`.
-3. The **Release firmware** workflow compiles `dabwrong-web.yaml` and `dabwrong-atoms3-web.yaml` with that version, stops if any secret from `dabwrong.yaml` survived into either config, and attaches `dabwrong-<version>.factory.bin`, `dabwrong-<version>.ota.bin` and the same two `dabwrong-atoms3-` files to the release.
-4. The **Install page** workflow then copies the factory and OTA files, the page in `web/` and a `manifest.json` to GitHub Pages. [tools/release/make_manifest.py](../tools/release/make_manifest.py) writes the manifest: one build per board, with the factory file the page flashes and an `ota` block (path and MD5) that devices on the shared firmware read to offer the update. It runs on `main`, since GitHub Pages only deploys from the default branch by default. Edits to `web/` or `tools/release/` on `main` republish the page with the latest release.
+3. The **Release firmware** workflow compiles `dabwrong-web.yaml`, `dabwrong-atoms3-web.yaml` and `dabwrong-stickc-plus-web.yaml` with that version, stops if any secret from `dabwrong.yaml` survived into any of them, and attaches `dabwrong-<version>.factory.bin`, `dabwrong-<version>.ota.bin` and the same two files for `dabwrong-atoms3-` and `dabwrong-stickc-plus-` to the release.
+4. The **Install page** workflow then copies the factory and OTA files, the page in `web/` and the manifests to GitHub Pages. [tools/release/make_manifest.py](../tools/release/make_manifest.py) writes `manifest.json` (Atom Matrix and AtomS3) and `manifest-stickc-plus.json`: one build per board, with the factory file the page flashes and an `ota` block (path and MD5) that devices on the shared firmware read to offer the update. It runs on `main`, since GitHub Pages only deploys from the default branch by default. Edits to `web/` or `tools/release/` on `main` republish the page with the latest release.
 
 Devices see a new version as soon as the Install page workflow has published it, on their next check. The version they compare is the release tag without the `v`, so tag releases in order and don't reuse a tag.
 

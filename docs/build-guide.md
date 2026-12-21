@@ -23,7 +23,7 @@ Allow about an hour of hands-on time, most of it soldering and the first flash, 
 
 | Part | What to look for | Needed? |
 | --- | --- | --- |
-| M5Stack Atom Matrix **or** AtomS3 | the controller. The Matrix shows the LED grid, the AtomS3 shows a screen | yes, one of them |
+| M5Stack Atom Matrix, AtomS3 **or** M5StickC Plus | the controller. The Matrix shows the LED grid, the AtomS3 and StickC Plus show a screen. The StickC Plus (v1 or v1.1, not the Plus2) has its own buzzer and battery, but doesn't fit the printed shell | yes, one of them |
 | GY-906-DCI sensor board | an MLX90614 with the **5° lens**: a long black tube, not a short metal can. Four pads marked VIN, GND, SCL, SDA | yes |
 | Grove cable | a standard 4-wire Grove cable. You'll cut one plug off and keep about 8 cm | yes |
 | Shell, lid and hood | three printed parts, under 20 g of ASA or PETG | yes, for the finished build |
@@ -64,12 +64,12 @@ The [housing notes](../hardware/housing/) explain every value and how the parts 
 
 ![Wiring diagram: the Atom's Grove port to the GY-906-DCI board. Yellow from SDA (G26 on the Matrix, G2 on the AtomS3) to the SDA pad, white from SCL (G32 or G1) to SCL, red from 5V to VIN, black from GND to GND](images/wiring.svg)
 
-| Grove wire | Atom Matrix | AtomS3 | Sensor pad |
-| --- | --- | --- | --- |
-| yellow | G26 (SDA) | G2 (SDA) | SDA |
-| white | G32 (SCL) | G1 (SCL) | SCL |
-| red | 5 V | 5 V | VIN |
-| black | GND | GND | GND |
+| Grove wire | Atom Matrix | AtomS3 | StickC Plus | Sensor pad |
+| --- | --- | --- | --- | --- |
+| yellow | G26 (SDA) | G2 (SDA) | G32 (SDA) | SDA |
+| white | G32 (SCL) | G1 (SCL) | G33 (SCL) | SCL |
+| red | 5 V | 5 V | 5 V | VIN |
+| black | GND | GND | GND | GND |
 
 To keep the box small, the wires go straight onto the sensor board's pads, with no header or jumper plugs.
 
@@ -77,7 +77,7 @@ To keep the box small, the wires go straight onto the sensor board's pads, with 
 2. **Tin the pads** on the sensor board.
 3. **Solder each wire** from the side of the board away from the lens, so the wires run under the board. Go by the labels printed on your board, not by their position: red to VIN, black to GND, white to SCL, yellow to SDA. The wires cross over, because the Grove plug's order (yellow, white, red, black) isn't the board's order.
 4. **Check your work.** Look for solder bridges between pads, and give each wire a gentle tug. Cover the joints with a strip of Kapton tape.
-5. **Optional buzzer:** solder a passive buzzer's + leg to G22 on the Atom Matrix's header, or G5 on the AtomS3's, and its − leg to GND. The printed shell has no room for it yet.
+5. **Optional buzzer:** solder a passive buzzer's + leg to G22 on the Atom Matrix's header, or G5 on the AtomS3's, and its − leg to GND. The printed shell has no room for it yet. The StickC Plus has a buzzer built in.
 
 Want to test before you commit? Fit the board's 4-pin header and use a Grove to female jumper cable for now, then swap to soldered wires when you build it into the shell. The header adds about 12 mm of height, so it won't fit in the shell.
 
@@ -121,10 +121,24 @@ The browser installer is for the Atom Matrix only, so the AtomS3 is flashed from
    esphome run firmware/dabwrong-atoms3.yaml
    ```
 
+### M5StickC Plus
+
+Once a release includes it, the install page has its own **Install on StickC Plus** button: use that one, not the Atom button, because the StickC has the same chip as the Atom Matrix. To build it yourself:
+
+1. Put [firmware/dabwrong-stickc-plus.yaml](../firmware/dabwrong-stickc-plus.yaml), [firmware/dabwrong.yaml](../firmware/dabwrong.yaml), [firmware/dabwrong_logic.h](../firmware/dabwrong_logic.h) **and** [firmware/stickc_axp192.h](../firmware/stickc_axp192.h) side by side in your ESPHome folder.
+2. Add the same three secrets as above.
+3. Install over USB-C:
+
+   ```bash
+   esphome run firmware/dabwrong-stickc-plus.yaml
+   ```
+
+If it doesn't come up, hold the power button on the left side for 6 seconds to switch it off, then press it for 2 seconds to switch it on.
+
 ### The first reading
 
 - **Atom Matrix:** the grid shows a dim centre dot. That means it's on and the reading is below 60 °C.
-- **AtomS3:** the screen says Idle and shows the live temperature.
+- **AtomS3 and StickC Plus:** the screen says Idle and shows the live temperature. The StickC also shows its battery along the bottom.
 - **In the log** (ESPHome's Logs, or **Logs & Console** on the install page), the sensor appears at address 0x5A and the surface temperature sits near room temperature.
 - **Quick check:** hold a mug of hot water a few centimetres above the lens. The reading should climb within a second or two, then fall when you take it away.
 
@@ -157,7 +171,7 @@ Nobody has printed the shell yet, so fit is untested. If something doesn't fit, 
 - **Distance:** 5 to 7 cm between the lens and the banger floor. At 6 cm the sensor sees a spot about 1 cm across.
 - **Angle:** the shell already leans the sensor 12° to one side. Put the box so the lens is just off to the side of the banger's lowest point, so drips fall past the hood rather than into it.
 - **Aim:** heat the banger, then slide the box slowly while you watch the reading. Leave it where the reading peaks, and mark the spot so it goes back to the same place every time.
-- **Keep it cool.** If the grid's top corners blink purple, or the AtomS3 says Sensor hot, the sensor body is past 70 °C. Move the box back a little. M5Stack rates the AtomS3 only to 40 °C, so give it more room than the Matrix.
+- **Keep it cool.** If the grid's top corners blink purple, or the AtomS3 says Sensor hot, the sensor body is past 70 °C. Move the box back a little. M5Stack rates the AtomS3 and StickC Plus only to 40 °C, so give them more room than the Matrix. The StickC Plus has a LiPo battery inside: never leave it where the torch or the banger can heat it.
 
 Details are in [placement and calibration](placement-and-calibration.md).
 
