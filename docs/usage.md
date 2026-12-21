@@ -41,7 +41,9 @@ Press the whole face of the Atom Matrix.
 
 Change the three temperatures on the device (hold the button) or in Home Assistant (on the device page under Configuration) to suit your banger and your calibration. The ready window and alerts stay as you set them. Starting a profile is the same as typing its temperature into Target temperature, so Home Assistant and the dashboard follow it.
 
-On the M5StickC Plus, button A (the big one under the screen) does all of this. Button B on the side turns the buzzer on or off straight away, and the screen shows Muted along the bottom while it's off.
+On the M5StickC Plus, button A (the big one under the screen) does all of this. Button B on the side turns the buzzer on or off straight away, and the screen shows Muted along the bottom while it's off. Hold button B for about a second to turn the screen 180°.
+
+The StickC also turns its screen the right way up by itself when you hold it upside down (Auto-flip screen in Home Assistant, on to start with). It only changes when the stick is clearly tilted along its length, so lying flat or on its side leaves the screen as it is. If auto-flip ever shows the screen upside down, hold button B once and it stays fixed after a restart. The motion sensor runs with its gyro off, which adds well under 1 mA to the battery drain.
 
 A single click waits a moment before it acts, to tell it apart from a double click. The profile dots need LED alerts on; the pips need the buzzer.
 

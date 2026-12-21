@@ -24,13 +24,20 @@
 #   Screen timeout  the screen goes dark after this many minutes with nothing happening
 #                   (no button, below 60 °C, no alert); any button or heat wakes it.
 #                   0 keeps it on.
-#   Battery, Battery voltage, Charging, Screen timeout and Power off are extra entities
-#   only this board has.
+#   Auto-flip screen  turns the screen the right way up when you hold the StickC upside
+#                   down (from its motion sensor). Hold button B for a second, or press
+#                   Flip screen in Home Assistant, to turn it 180° by hand.
+#   Battery, Battery voltage, Charging, Screen timeout, Auto-flip screen, Flip screen
+#   and Power off are extra entities only this board has.
 # In Demo mode the line under the temperature reads "Demo  target ..." in cyan.
 
 substitutions:
   buzzer_pin: GPIO2     # the StickC Plus's own buzzer
   screen_rotation: "0"  # 0 with button A below the screen; 180 to turn it upside down
+  # Auto-flip: which way the motion sensor's long (Y) axis points when the screen is the
+  # right way up. If auto-flip shows the screen upside down, hold button B once; the
+  # StickC remembers it.
+  flip_axis_sign: "1"
 
 packages:
   dabwrong: !include dabwrong.yaml
@@ -44,6 +51,7 @@ esphome:
             id: state_text
             state: "Idle"
         - script.execute: update_led
+        - script.execute: apply_rotation
     # Power up the screen and the Grove port's 5 V before the screen starts.
     # ESPHome has no AXP192 component, so the registers are set here; the values follow
     # M5Stack's own M5StickCPlus library (AXP192::begin).
@@ -65,6 +73,21 @@ esphome:
             axp->write_byte(0x39, 0xFC);        // battery temperature protection
             axp->write_byte(0x35, 0xA2);        // charge the clock's backup cell
             axp->write_byte(0x32, 0x46);        // battery detection on
+            // Motion sensor (MPU6886, 0x68): accelerometer only, for auto-flip. The gyro
+            // stays in standby, so it draws well under 1 mA.
+            auto *imu = new i2c::I2CDevice();
+            imu->set_i2c_bus(id(bus_internal));
+            imu->set_i2c_address(0x68);
+            uint8_t who = 0;
+            if (imu->read_byte(0x75, &who) && who == 0x19) {
+              imu->write_byte(0x6B, 0x01);      // awake, best clock
+              imu->write_byte(0x6C, 0x07);      // gyro X, Y and Z in standby
+              imu->write_byte(0x1C, 0x00);      // accelerometer range ±2 g
+              id(motion_sensor) = imu;
+            } else {
+              ESP_LOGW("dabwrong", "Motion sensor not found (0x%02X); auto-flip is off", who);
+              delete imu;
+            }
 
 esp32:
   board: m5stick-c   # ESP32-PICO-D4
@@ -94,7 +117,8 @@ binary_sensor:
     on_press:
       - script.execute: wake_screen
 
-  # Button B, on the right side (G39): buzzer on or off
+  # Button B, on the right side (G39): a press turns the buzzer on or off; hold it for a
+  # second to turn the screen 180°. A press while the screen is dark only wakes it.
   - platform: gpio
     id: side_button
     internal: true
@@ -102,18 +126,30 @@ binary_sensor:
       number: GPIO39
       inverted: true
     on_press:
-      - if:
-          condition:
-            lambda: return id(screen_asleep);
-          then:
-            - script.execute: wake_screen
-          else:
-            - script.execute: wake_screen
-            - switch.toggle: sound_on
-            - lambda: |-
-                id(toast_until) = millis() + 1200;
-                if (!id(sound_on).state) id(beeper).stop();
-                else id(beeper).play("on:d=32,o=6,b=200:c");
+      - lambda: id(side_wake_press) = id(screen_asleep);
+      - script.execute: wake_screen
+    on_click:
+      - min_length: 20ms
+        max_length: 800ms
+        then:
+          - if:
+              condition:
+                lambda: return !id(side_wake_press);
+              then:
+                - switch.toggle: sound_on
+                - lambda: |-
+                    id(toast_kind) = 0;
+                    id(toast_until) = millis() + 1200;
+                    if (!id(sound_on).state) id(beeper).stop();
+                    else id(beeper).play("on:d=32,o=6,b=200:c");
+      - min_length: 801ms
+        max_length: 4s
+        then:
+          - if:
+              condition:
+                lambda: return !id(side_wake_press);
+              then:
+                - script.execute: flip_screen
 
   # Shown as a small dot in the corner of the screen
   - platform: status
@@ -202,10 +238,53 @@ script:
           id(screen).stop_poller();
       - script.execute: update_led
 
+  # Turn the screen 180° by hand (button B held, or Flip screen in Home Assistant).
+  # Kept after a restart, and works with auto-flip: it also fixes an auto-flip that reads
+  # the sensor the wrong way round.
+  - id: flip_screen
+    mode: queued
+    then:
+      - lambda: |-
+          id(screen_flip) = !id(screen_flip);
+          id(toast_kind) = 1;
+          id(toast_until) = millis() + 1000;
+          id(last_activity) = millis();
+      - script.execute: apply_rotation
+
+  # Point the screen the right way: the base rotation, plus 180° when exactly one of
+  # "held upside down" (auto-flip) and the hand flip is set
+  - id: apply_rotation
+    mode: restart
+    then:
+      - lambda: |-
+          const bool upside = id(auto_flip).state && id(imu_upside_down);
+          int deg = (${screen_rotation} + ((upside != id(screen_flip)) ? 180 : 0)) % 360;
+          const auto rot = deg == 90 ? display::DISPLAY_ROTATION_90_DEGREES
+                         : deg == 180 ? display::DISPLAY_ROTATION_180_DEGREES
+                         : deg == 270 ? display::DISPLAY_ROTATION_270_DEGREES
+                         : display::DISPLAY_ROTATION_0_DEGREES;
+          if (id(screen).get_rotation() != rot) id(screen).set_rotation(rot);
+
 globals:
-  - id: toast_until        # millis() until which the screen shows "SOUND ON" or "SOUND OFF"
+  - id: toast_until        # millis() until which the screen shows a short message
     type: uint32_t
     initial_value: '0'
+  - id: toast_kind         # 0: "SOUND ON" or "SOUND OFF", 1: "FLIPPED"
+    type: int
+    initial_value: '0'
+  - id: side_wake_press    # this press of button B only woke the screen
+    type: bool
+    initial_value: 'false'
+  - id: motion_sensor      # the motion sensor on the internal bus, set up at boot
+    type: i2c::I2CDevice *
+    initial_value: 'nullptr'
+  - id: imu_upside_down    # the motion sensor last saw the StickC upside down
+    type: bool
+    initial_value: 'false'
+  - id: screen_flip        # turned 180° by hand; kept after a restart
+    type: bool
+    restore_value: true
+    initial_value: 'false'
   - id: axp192             # the power chip on the internal bus, set up at boot
     type: i2c::I2CDevice *
     initial_value: 'nullptr'
@@ -235,7 +314,27 @@ number:
     mode: box
     entity_category: config
 
+switch:
+  - platform: template
+    id: auto_flip
+    name: Auto-flip screen
+    icon: mdi:screen-rotation
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - script.execute: apply_rotation
+    on_turn_off:
+      - script.execute: apply_rotation
+
 button:
+  - platform: template
+    name: Flip screen
+    icon: mdi:phone-rotate-portrait
+    entity_category: config
+    on_press:
+      - script.execute: flip_screen
+
   # Turns the StickC off, the same as holding its power button. Press the power button
   # to turn it on again.
   - platform: template
@@ -294,6 +393,27 @@ interval:
           if (id(screen_asleep) || !(minutes > 0)) return;
           if (now - id(last_activity) > (uint32_t) (minutes * 60000.0f)) id(sleep_screen).execute();
 
+  # Auto-flip: read which way gravity points. Only a clear tilt along the long axis
+  # changes it, so lying flat or on its side keeps the screen as it is.
+  - interval: 500ms
+    then:
+      - lambda: |-
+          auto *imu = id(motion_sensor);
+          if (imu == nullptr || !id(auto_flip).state || id(screen_asleep)) return;
+          uint8_t raw[6];
+          if (imu->read_register(0x3B, raw, 6) != i2c::ERROR_OK) return;
+          const float ax = (int16_t) ((raw[0] << 8) | raw[1]) / 16384.0f;
+          const float ay = (int16_t) ((raw[2] << 8) | raw[3]) / 16384.0f;
+          const float az = (int16_t) ((raw[4] << 8) | raw[5]) / 16384.0f;
+          const float up = ay * ${flip_axis_sign};
+          if (fabsf(up) < 0.6f || fabsf(up) < fabsf(ax) || fabsf(up) < fabsf(az)) return;
+          const bool upside = up < 0;
+          if (upside == id(imu_upside_down)) return;
+          id(imu_upside_down) = upside;
+          ESP_LOGI("dabwrong", "Auto-flip: %s (x %.2f, y %.2f, z %.2f g)",
+                   upside ? "upside down" : "right way up", ax, ay, az);
+          id(apply_rotation).execute();
+
   - interval: 30s
     then:
       - lambda: |-
@@ -332,7 +452,7 @@ font:
       weight: 800
     id: font_state
     size: 14
-    glyphs: " ACDEFGHIKLMNORSTUWY"
+    glyphs: " ACDEFGHIKLMNOPRSTUWY"
 
   - file:
       type: gfonts
@@ -384,7 +504,11 @@ display:
 
       it.fill(c_black);
 
-      // Button B: say which way the buzzer went
+      // Button B: say which way the buzzer went, or that the screen turned
+      if ((int32_t) (id(toast_until) - now) > 0 && id(toast_kind) == 1) {
+        it.print(cx, 120, id(font_state), c_white, TextAlign::CENTER, "FLIPPED");
+        return;
+      }
       if ((int32_t) (id(toast_until) - now) > 0) {
         const bool on = id(sound_on).state;
         it.print(cx, 120, id(font_state), on ? c_white : c_amber, TextAlign::CENTER, on ? "SOUND ON" : "SOUND OFF");
