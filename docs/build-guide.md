@@ -13,6 +13,8 @@ Allow about an hour of hands-on time, most of it soldering and the first flash, 
 7. [Place it under the rig](#7-place-it-under-the-rig)
 8. [Calibrate it](#8-calibrate-it)
 9. [Before your first session](#9-before-your-first-session)
+
+Reading past 280 °C? See [Upgrade: swap in a BCI chip](#upgrade-swap-in-a-bci-chip).
 - Solder the 4-pin header to the GY-906-DCI board, pins pointing away from the lens. If you're building it into the printed housing, skip the header and solder the Grove wires straight to the pads instead, as the [print guide](print-guide.md#5-assemble) describes.
 - Check the lens is the long black tube (the 5° DCI part). A short metal can is a wide-angle part and won't work at this distance.
 - Optional: slide the board into a 10 mm aluminium tube so the tube sticks out 5 to 10 mm past the lens.
@@ -24,7 +26,7 @@ Allow about an hour of hands-on time, most of it soldering and the first flash, 
 | Part | What to look for | Needed? |
 | --- | --- | --- |
 | M5Stack Atom Matrix, AtomS3 **or** M5StickC Plus | the controller. The Matrix shows the LED grid, the AtomS3 and StickC Plus show a screen. The StickC Plus (v1 or v1.1, not the Plus2) has its own buzzer and battery, but doesn't fit the printed shell | yes, one of them |
-| GY-906-DCI sensor board | an MLX90614 with the **5° lens**: a long black tube, not a short metal can. Four pads marked VIN, GND, SCL, SDA | yes |
+| GY-906-DCI sensor board | an MLX90614 with the **5° lens**: a long black tube, not a short metal can. Four pads marked VIN, GND, SCL, SDA | yes. The DCI tops out near 280 °C, so for hotter dabs fit a BCI chip, as the [upgrade](#upgrade-swap-in-a-bci-chip) shows |
 | Grove cable | a standard 4-wire Grove cable. You'll cut one plug off and keep about 8 cm | yes |
 | Shell, lid and hood | three printed parts, under 20 g of ASA or PETG | yes, for the finished build |
 | USB-C cable that carries data, and a 5 V USB charger | for flashing and power | yes |
@@ -46,7 +48,7 @@ Costs, a backup sensor and what to avoid are in the [bill of materials](../hardw
 
 ## 1. Check the sensor
 
-1. **Check the lens.** The 5° DCI part has a long black tube on top of the sensor. A short, flat metal can is a wide-angle part. It sees far more than the banger floor at this distance and reads low, so it won't work here.
+1. **Check the lens.** The 5° DCI part has a long black tube on top of the sensor. A short, flat metal can is a wide-angle part. It sees far more than the banger floor at this distance and reads low, so it won't work here. The DCI is Melexis's medical version, and its readings stop climbing near 280 °C. If you want to watch the banger cool from above that, the [BCI upgrade](#upgrade-swap-in-a-bci-chip) reads to 380 °C.
 2. **Check the power.** Most GY-906 boards have a small 3.3 V regulator and take 3 to 5 V on VIN, and DabWrong feeds VIN from the Grove port's 5 V. If your board's listing says 3.3 V only, take power from the Atom's 3V3 header pin instead of the red Grove wire.
 3. **Measure the tube height** with calipers, from the board to the top of the tube. The printed shell is sized around it, so you need this before you print.
 
@@ -195,3 +197,18 @@ Calibrate once per banger and position, against an IR gun set to emissivity 0.95
 - DabWrong tells you when to dab. It doesn't control the heat, so never leave a lit torch or a hot banger unattended.
 
 Read [safety](safety.md) once before you start, and [everyday use](usage.md) for the button and care. Build reports are welcome as [issues](https://github.com/timmmnnn/DabWrong/issues).
+
+## Upgrade: swap in a BCI chip
+
+The DCI chip on most 5° GY-906 boards is Melexis's medical version. Its extra gain overloads the sensor at high temperatures, so the reading stops climbing at about 280 °C, however hot the banger gets. The **MLX90614ESF-BCI** has the same 5° view, the same 4 legs and the same I2C address, and reads up to 380 °C. It runs on 3 V, which the GY-906 board's own regulator already supplies, so the wiring and firmware stay as they are.
+
+Buy the bare BCI chip from an electronics distributor rather than a cheap "GY-906-BCI" board. The genuine chip alone costs more than most of those boards, so a cheap one is likely mislabelled.
+
+1. **Photograph the old chip** before you touch it, so you can see which way its small metal tab points.
+2. **Remove the old chip.** Add flux and clear each of the 4 joints with solder wick or a pump. If you don't want to keep the DCI, it's easier to clip its legs close to the board and pull out each stub.
+3. **Fit the BCI** with its tab pointing the same way as in your photo, and solder each leg quickly. Keep your fingers and flux off the lens on top.
+4. **Check the first reading.** Power it up. It should show about room temperature, just like before.
+5. **Check the range.** Heat the banger past 300 °C and watch the reading climb past where it used to stop at about 280 °C.
+6. **Calibrate again** as in [step 8](#8-calibrate-it). The new chip and lens need their own offset.
+
+If you built it into the printed shell, measure the new chip's height above the board before you put it back. The shell is sized around the old tube.
