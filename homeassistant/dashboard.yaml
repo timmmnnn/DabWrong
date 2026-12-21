@@ -116,21 +116,6 @@ views:
                     above: 277
             grid_options:
               columns: 12
-          # Newer firmware: the sensor chip itself is warming, so readings can drift
-          - type: markdown
-            content: >-
-              <ha-alert alert-type="warning"><b>Sensor running warm.</b> The sensor chip is at
-              {{ states('sensor.dabwrong_sensor_head_temperature') | float(0) | round(0) | int }} °C
-              {%- set r = states('sensor.dabwrong_sensor_head_warming_rate') | float(0) %}
-              {%- if r > 0.5 %} and rising {{ r | round(1) }} °C a minute{% endif %}, which can make
-              the reading drift. Give it a break, or shade it or move it a little further from
-              the heat.</ha-alert>
-            visibility:
-              - condition: state
-                entity: binary_sensor.dabwrong_sensor_running_warm
-                state: "on"
-            grid_options:
-              columns: 12
           - type: gauge
             entity: sensor.dabwrong_surface_temperature
             name: Surface
@@ -618,20 +603,6 @@ views:
             visibility:
               - condition: state
                 entity: binary_sensor.dabwrong_reading_steady
-                state: "on"
-            grid_options:
-              columns: 12
-          - type: markdown
-            content: >-
-              <ha-alert alert-type="warning"><b>Sensor running warm.</b> The sensor chip is at
-              {{ states('sensor.dabwrong_sensor_head_temperature') | float(0) | round(0) | int }} °C
-              {%- set r = states('sensor.dabwrong_sensor_head_warming_rate') | float(0) %}
-              {%- if r > 0.5 %} and rising {{ r | round(1) }} °C a minute{% endif %}, which can make
-              the reading drift. Give it a break, or shade it or move it a little further from
-              the heat.</ha-alert>
-            visibility:
-              - condition: state
-                entity: binary_sensor.dabwrong_sensor_running_warm
                 state: "on"
             grid_options:
               columns: 12

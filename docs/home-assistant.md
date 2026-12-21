@@ -110,14 +110,14 @@ If you'd rather not use a blueprint, [homeassistant/automations.yaml](../homeass
 
 [homeassistant/dashboard.yaml](../homeassistant/dashboard.yaml) is a full DabWrong dashboard built from Home Assistant's own cards, so nothing needs installing. It works with every board. The main page is laid out in the order you use it:
 
-- **Now:** gauge, a green banner while it's ready, a Ready in countdown while it cools after a heat soak (newer firmware), state and target. A note shows while the device is offline, a warning while the sensor chip is running warm (newer firmware), and a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI at its usual gain; the card works out the figure from your settings).
+- **Now:** gauge, a green banner while it's ready, a Ready in countdown while it cools after a heat soak (newer firmware), state and target. A note shows while the device is offline, and a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI at its usual gain; the card works out the figure from your settings).
 - **Target and profiles:** the target, the profile the device's button has picked (newer firmware; picking one here sets the target too), and the Low, Medium and High temperatures the device's button picks, with a note when the target is close to what the sensor can read. That note shows above 275 °C; raise its `above` to about 360 if you've lowered the sensor chip's gain.
 - **Alerts:** alert direction, ready window, buzzer, test alert and dunk alarm.
 - **Device:** a Calibrate button, the sensor chip's own temperature and how fast it's warming (newer firmware), then battery and charging (StickC Plus), brightness, the LEDs or screen, screen timeout, flip screen and power off (StickC Plus), and demo mode.
 - **Last hour:** the temperature against the target.
 - **Sessions:** needs the [session log package](#session-log).
 
-**Calibrate** opens a page of its own (a subview, with a back arrow), so the whole calibration fits on one phone screen: the shown, raw and sensor head readings at the top, a Still settling or Steady cue and a running-warm warning (newer firmware), the steps, a Reference and Capture row for each point, the result with what to apply, and the Gain, Offset and Emissivity settings it changes. It needs the [calibration package](#calibration-package). Without it, the page still has the manual controls.
+**Calibrate** opens a page of its own (a subview, with a back arrow), so the whole calibration fits on one phone screen: the shown, raw and sensor head readings at the top, a Still settling or Steady cue (newer firmware), the steps, a Reference and Capture row for each point, the result with what to apply, and the Gain, Offset and Emissivity settings it changes. It needs the [calibration package](#calibration-package). Without it, the page still has the manual controls.
 
 Cards for entities your board or firmware doesn't have stay hidden, so the same file works for an Atom Matrix, an AtomS3 and a StickC Plus. The Gain card and the Apply gain and offset button need firmware with Temperature gain.
 
