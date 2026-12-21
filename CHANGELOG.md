@@ -30,6 +30,7 @@
 - Fixed a crash on every boot of the Atom Matrix, which left it in safe mode: on Wi-Fi, but never connecting to Home Assistant. The saved LED brightness was applied before the LED grid was set up. The AtomS3 firmware now waits for its backlight in the same way.
 - Contributing guide (CONTRIBUTING.md) covering local firmware and housing checks, pull request expectations, safety and naming, plus issue forms for bug reports, build reports and feature requests, and a pull request template.
 - Alerts blueprint for Home Assistant (homeassistant/blueprints/automation/dabwrong/dabwrong_alerts.yaml), added with one import button in docs/home-assistant.md: pick your DabWrong, then phones, other notify actions, speakers and any extra actions, set the messages, and choose whether demo mode alerts. Only the chosen DabWrong's events count. The plain YAML automation stays as an option.
+- Guide: [docs/dci-gain-change.md](docs/dci-gain-change.md) lowers a GY-906-DCI's amplifier gain from 100 to 50 so it reads past its 280 °C limit, with a chip backup, write and restore tool to paste into your config, and how to recalibrate after. First done on 21 December 2026: it read 318 °C after calibration. The troubleshooting row for the 280 °C limit links to it.
 
 ## 0.3.0 (2026-12-14)
 
