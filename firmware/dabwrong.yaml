@@ -31,6 +31,7 @@ esphome:
           id: state_text
           state: "Idle"
       - script.execute: update_led
+      - script.execute: sync_profile
 
 esp32:
   board: m5stack-atom
@@ -370,6 +371,9 @@ number:
     optimistic: true
     mode: box
     entity_category: config
+    # Editing the profile that's picked changes the target with it
+    on_value:
+      - lambda: 'if (id(profile_sel) == 0) id(sync_profile).execute();'
 
   - platform: template
     id: profile_medium
@@ -385,6 +389,9 @@ number:
     optimistic: true
     mode: box
     entity_category: config
+    # Editing the profile that's picked changes the target with it
+    on_value:
+      - lambda: 'if (id(profile_sel) == 1) id(sync_profile).execute();'
 
   - platform: template
     id: profile_high
@@ -400,8 +407,26 @@ number:
     optimistic: true
     mode: box
     entity_category: config
+    # Editing the profile that's picked changes the target with it
+    on_value:
+      - lambda: 'if (id(profile_sel) == 2) id(sync_profile).execute();'
 
 select:
+  # The profile picked on the device, and the same choice from Home Assistant. Its
+  # temperature is always the Target temperature.
+  - platform: template
+    id: profile_select
+    name: Profile
+    icon: mdi:format-list-numbered
+    options:
+      - "Low"
+      - "Medium"
+      - "High"
+    optimistic: true
+    on_value:
+      - lambda: |-
+          if ((int) i != id(profile_sel)) id(select_profile).execute((int) i);
+
   - platform: template
     id: alert_direction
     name: Alert when
@@ -714,8 +739,23 @@ script:
             id(beeper).stop();
             return;
           }
-          const int p = dabwrong::next_profile(id(profile_sel));
+          id(select_profile).execute(dabwrong::next_profile(id(profile_sel)));
+
+  # Pick profile p (a click on the device, or Profile in Home Assistant): show it, make its
+  # temperature the target and keep Profile in Home Assistant the same
+  - id: select_profile
+    mode: queued
+    parameters:
+      p: int
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
           id(profile_sel) = p;
+          if (id(profile_select).active_index().value_or(99) != (size_t) p) {
+            auto sel = id(profile_select).make_call();
+            sel.set_index(p);
+            sel.perform();
+          }
           const float t = dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state,
                                                  id(profile_high).state);
           // Long enough for the temperature to scroll past, then the dots
@@ -744,6 +784,26 @@ script:
                 data:
                   profile: !lambda 'return std::string(dabwrong::profile_name(id(profile_sel)));'
                   target: !lambda 'return to_string((int) id(target_temp).state);'
+
+  # After a restart, or when the picked profile's temperature changes: Profile in Home
+  # Assistant shows the picked profile and the Target temperature is its temperature
+  - id: sync_profile
+    mode: queued
+    then:
+      - lambda: |-
+          const int p = id(profile_sel);
+          if (p < 0 || p >= dabwrong::PROFILE_COUNT) return;
+          if (id(profile_select).active_index().value_or(99) != (size_t) p) {
+            auto sel = id(profile_select).make_call();
+            sel.set_index(p);
+            sel.perform();
+          }
+          const float t = dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state,
+                                                 id(profile_high).state);
+          if (std::isnan(t) || fabsf(id(target_temp).state - t) < 0.5f) return;
+          auto call = id(target_temp).make_call();
+          call.set_value(t);
+          call.perform();
 
   # Double click on the button: -5 °C while editing; otherwise the same as two clicks
   - id: start_profile

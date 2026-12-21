@@ -569,33 +569,28 @@ display:
         return;
       }
 
-      // Pick the words and the colour for the state (dabwrong_logic.h, tested in tests/)
-      const auto st = dabwrong::screen_state(z, t, target, tol, id(trend), ${trend_band}, ${nearly_band},
-                                             (int) id(alert_direction).active_index().value_or(0));
-      const char *label = st.label;
+      // Only "HEATING" or "COOLING" at the top, while it's warm and moving; nothing otherwise
+      const char *label = "";
+      if (have_t && z > 0 && id(trend) > ${trend_band}) label = "HEATING";
+      else if (have_t && z > 0 && id(trend) < -${trend_band}) label = "COOLING";
 
-      // The whole screen fades with the temperature: blue when cold, green in the ready
-      // window, then orange to red as it gets hotter than that
+      // The whole screen fades with the temperature: green when cold, yellow at the target,
+      // red when hot
       auto mix = [](Color a, Color b, float f) {
         f = std::min(std::max(f, 0.0f), 1.0f);
         return Color(a.r + (int) lroundf((b.r - a.r) * f), a.g + (int) lroundf((b.g - a.g) * f),
                      a.b + (int) lroundf((b.b - a.b) * f));
       };
-      const Color g_idle(0x08, 0x16, 0x40), g_cold(0x0A, 0x3C, 0xC8), g_ready(0x12, 0xB4, 0x48),
-          g_warm(0xE6, 0x7A, 0x00), g_hot(0xD2, 0x1C, 0x12);
+      const Color g_cold(0x12, 0xA0, 0x40), g_target(0xE8, 0xC4, 0x00), g_hot(0xD2, 0x1C, 0x12);
       const float lo = ${idle_below};
-      Color bg = g_idle;
-      if (have_t && z > 0) {
-        if (t < target - tol) bg = mix(g_cold, g_ready, (t - lo) / std::max(target - tol - lo, 1.0f));
-        else if (t <= target + tol) bg = g_ready;
-        else {
-          const float f = (t - target - tol) / 60.0f;   // full red 60 °C above the window
-          bg = f < 0.5f ? mix(g_ready, g_warm, f * 2.0f) : mix(g_warm, g_hot, (f - 0.5f) * 2.0f);
-        }
+      Color bg = g_cold;
+      if (have_t && t > lo) {
+        if (t <= target) bg = mix(g_cold, g_target, (t - lo) / std::max(target - lo, 1.0f));
+        else bg = mix(g_target, g_hot, (t - target) / 60.0f);   // full red 60 °C over the target
       }
-      // Ready: the screen flashes green and black for a while after the alert
+      // Ready: the screen flashes white and black for a while after the alert
       const bool flashing = z == 2 && (int32_t) (id(flash_until) - now) > 0;
-      if (flashing) bg = blink ? c_green : c_black;
+      if (flashing) bg = blink ? c_white : c_black;
       it.fill(bg);
       // Black writing on light colours, white on dark ones
       const bool light = (bg.r * 299 + bg.g * 587 + bg.b * 114) > 150000;
