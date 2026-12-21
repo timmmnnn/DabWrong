@@ -91,11 +91,12 @@ Then Settings > Automations & scenes > Blueprints > DabWrong alerts > Create aut
 | --- | --- |
 | DabWrong device | the DabWrong whose alerts this automation sends; only its events count, so two DabWrongs can each have their own |
 | Alert on | Ready, Dunk or both (default both). The dunk alert also needs Dunk alarm turned on for the device |
+| Mute switch | optional toggle helper; while it's on, no alerts are sent. Put it on your dashboard to silence the phone without touching the device |
 | Alert during demo mode | on (default): demo alerts come through with "(demo)" added. Off: they're skipped |
 | Phones | phones and tablets with the Home Assistant Companion app |
 | Other notify actions | any other notify action, typed in full, such as `notify.family` for a notify group |
 | Speakers and Text-to-speech engine | reads the message out on the speakers you pick; skipped without an engine |
-| Ready message, Dunk message | the text sent; `{temperature}` becomes the temperature in °C. Defaults: "Banger ready at {temperature} °C" and "Time to clean the banger at {temperature} °C" |
+| Ready message, Dunk message | the text sent; `{temperature}` becomes the temperature in °C, `{setting}` the profile and target (such as "Medium profile, 290 °C", or "Target 295 °C" when the target isn't one of the profiles) and `{target}` the target in °C. Defaults: "Banger ready. {setting}, reading {temperature} °C" and "Time to clean the banger at {temperature} °C" |
 | Phone notification title | optional title on phone and notify alerts |
 | More actions | anything else to do on an alert, such as flashing a light. Templates can use `alert` (`ready` or `dunk`), `temperature`, `demo` and `message` |
 
@@ -105,7 +106,9 @@ To install it by hand instead, copy [homeassistant/blueprints/automation/dabwron
 
 ### Plain YAML instead
 
-If you'd rather not use a blueprint, [homeassistant/automations.yaml](../homeassistant/automations.yaml) does the same for one phone. Paste it into a new automation in YAML mode and change `notify.mobile_app_your_phone` to your own notify action, or to a TTS or speaker announcement. It alerts for every DabWrong you have.
+If you'd rather not use a blueprint, [homeassistant/automations.yaml](../homeassistant/automations.yaml) does the same for one phone. Paste it into a new automation in YAML mode and change `notify.mobile_app_your_phone` to your own notify action, or to a TTS or speaker announcement. It alerts for every DabWrong you have, and the ready alert names the profile and target of the one that sent it. To mute it from a dashboard, make a toggle helper named DabWrong mute phone alerts (`input_boolean.dabwrong_mute_phone_alerts`).
+
+The ready alert comes from the device itself, at the moment it beeps and flashes, so it follows the device's Alert when setting (Cooling down sends it after the heat soak, once the banger cools into the ready window) and Hold at target. The device's Test alert button sends one too, which is a quick way to check the phone side.
 
 ## Dashboard
 

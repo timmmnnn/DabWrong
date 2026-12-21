@@ -7,7 +7,8 @@ blueprint:
     Sends an alert when your DabWrong banger is ready, and when it has cooled to
     cleaning temperature (the dunk alarm). Pick your DabWrong, then any phones,
     notify actions and speakers to alert. In the messages, `{temperature}` becomes
-    the banger's temperature in °C.
+    the banger's temperature in °C, and `{setting}` the profile and target, such as
+    "Medium profile, 290 °C".
 
     Phone alerts need the Home Assistant Companion app on the phone. Speaker alerts
     need a text-to-speech engine.
@@ -40,6 +41,17 @@ blueprint:
                   value: ready
                 - label: Dunk, when the banger cools to cleaning temperature
                   value: dunk
+        mute_switch:
+          name: Mute switch
+          description: >-
+            Optional. While this toggle helper is on, no alerts are sent. Make one in
+            Settings > Devices & services > Helpers > Create helper > Toggle, and put
+            it on your dashboard.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: input_boolean
         demo_alerts:
           name: Alert during demo mode
           description: >-
@@ -102,8 +114,11 @@ blueprint:
       input:
         ready_message:
           name: Ready message
-          description: '`{temperature}` becomes the temperature in °C.'
-          default: "Banger ready at {temperature} °C"
+          description: >-
+            `{temperature}` becomes the temperature in °C, `{setting}` the profile and
+            target (such as "Medium profile, 290 °C", or "Target 295 °C" when the target
+            isn't a profile's), and `{target}` the target in °C.
+          default: "Banger ready. {setting}, reading {temperature} °C"
           selector:
             text: {}
         dunk_message:
@@ -150,7 +165,9 @@ triggers:
     id: dunk
 
 variables:
+  dabwrong_device: !input dabwrong_device
   alert_on: !input alert_on
+  mute_switch: !input mute_switch
   demo_alerts: !input demo_alerts
   notify_devices: !input notify_devices
   notify_actions: !input notify_actions
@@ -162,9 +179,24 @@ variables:
   alert: "{{ trigger.id }}"
   temperature: "{{ trigger.event.data.temperature | default('?') }}"
   demo: "{{ trigger.event.data.demo | default('false') | string | lower == 'true' }}"
+  # The device's own Profile select, target and profile temperatures, found by their
+  # entity id endings so a renamed device still works.
+  device_ents: "{{ device_entities(dabwrong_device) }}"
+  profile: >-
+    {{ states(device_ents | select('match', 'select\\..*_profile$') | first | default('')) }}
+  target: >-
+    {{ states(device_ents | select('match', 'number\\..*_target_temperature$') | first
+       | default('')) | float(0) | round(0) | int }}
+  profile_temp: >-
+    {% set pattern = 'number\\..*_' ~ (profile | lower) ~ '_profile$' %}
+    {{ states(device_ents | select('match', pattern) | first | default(''))
+       | float(-100) | round(0) | int }}
+  setting: >-
+    {% if profile in ['Low', 'Medium', 'High'] and (profile_temp - target) | abs < 1 %}{{ profile }} profile, {{ target }} °C{% else %}Target {{ target }} °C{% endif %}
   message: >-
     {% set text = ready_message if alert == 'ready' else dunk_message %}
-    {{ text | replace('{temperature}', temperature | string) }}{{ ' (demo)' if demo else '' }}
+    {{ text | replace('{temperature}', temperature | string) | replace('{setting}', setting)
+       | replace('{target}', target | string) }}{{ ' (demo)' if demo else '' }}
   notify_data: >-
     {{ dict(message=message, title=notification_title) if notification_title | length > 0
        else dict(message=message) }}
@@ -172,6 +204,8 @@ variables:
 conditions:
   - condition: template
     value_template: "{{ alert in alert_on }}"
+  - condition: template
+    value_template: "{{ mute_switch | length == 0 or not is_state(mute_switch, 'on') }}"
   - condition: template
     value_template: "{{ demo_alerts or not demo }}"
 
