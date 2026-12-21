@@ -1,5 +1,6 @@
 # Builds the shared firmware for a GitHub release and attaches it to the release:
-# firmware/dabwrong-web.yaml (Atom Matrix) and firmware/dabwrong-atoms3-web.yaml (AtomS3).
+# firmware/dabwrong-web.yaml (Atom Matrix), firmware/dabwrong-atoms3-web.yaml (AtomS3)
+# and firmware/dabwrong-stickc-plus-web.yaml (M5StickC Plus).
 # The "Install page" workflow then publishes it to the browser installer on GitHub
 # Pages, with the manifest that devices on the shared firmware check for updates.
 #
@@ -40,6 +41,8 @@ jobs:
             prefix: dabwrong
           - config: dabwrong-atoms3-web.yaml   # AtomS3
             prefix: dabwrong-atoms3
+          - config: dabwrong-stickc-plus-web.yaml   # M5StickC Plus
+            prefix: dabwrong-stickc-plus
     steps:
       - uses: actions/checkout@v7
         with:

@@ -1,6 +1,6 @@
 # Publishes the browser installer (web/) to GitHub Pages with the firmware from
-# the latest GitHub release, and the manifest.json that devices on the shared
-# firmware read to offer that release as an update in Home Assistant.
+# the latest GitHub release, and the manifests (manifest.json, manifest-stickc-plus.json)
+# that devices on the shared firmware read to offer that release as an update in Home Assistant.
 # Runs after "Release firmware" finishes, when web/ or tools/release/ changes on
 # main, or by hand.
 #
@@ -63,11 +63,16 @@ jobs:
           cp brand/logo/dabwrong-logo.svg brand/logo/dabwrong-mark-180.png brand/logo/dabwrong-mark-32.png _site/
           cp docs/images/social-preview.png _site/ 2>/dev/null || true
           sed -i "s/__VERSION__/${VERSION}/g; s/__TAG__/${TAG}/g" _site/index.html
-          # One manifest does two jobs: the install page flashes each board's factory
+          # Each manifest does two jobs: the install page flashes each board's factory
           # file, and devices on the shared firmware read the ota block to offer updates.
           python3 tools/release/make_manifest.py --site _site --version "$VERSION" \
             --release-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
-          python3 -m json.tool _site/manifest.json > /dev/null
+          for m in _site/manifest*.json; do python3 -m json.tool "$m" > /dev/null; done
+          # A release from before the StickC Plus build has no StickC manifest: leave its
+          # install button off the page rather than show one that can't work
+          if [ ! -f _site/manifest-stickc-plus.json ]; then
+            sed -i '/<!-- stickc-plus -->/,/<!-- \/stickc-plus -->/d' _site/index.html
+          fi
           find _site -type f >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/configure-pages@v5

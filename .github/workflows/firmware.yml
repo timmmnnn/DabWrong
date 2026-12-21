@@ -2,11 +2,12 @@
 # that breaks the build shows up before anyone flashes it.
 # It also runs the logic tests in tests/ (the ready, alert, dunk and demo logic in
 # firmware/dabwrong_logic.h), which need only a C++ compiler.
-# It builds four configs: dabwrong.yaml (Atom Matrix, your own secrets), dabwrong-atoms3.yaml
-# (AtomS3 with a screen), and dabwrong-web.yaml and dabwrong-atoms3-web.yaml (the shared
-# builds the browser installer uses, which check GitHub releases for updates).
-# For the shared builds it also writes an update manifest from the files it built and
-# checks that the device would find its own build in it.
+# It builds six configs: dabwrong.yaml (Atom Matrix, your own secrets), dabwrong-atoms3.yaml
+# (AtomS3 with a screen), dabwrong-stickc-plus.yaml (M5StickC Plus with a screen, buzzer and
+# battery), and the shared builds the browser installer uses, which check GitHub releases
+# for updates: dabwrong-web.yaml, dabwrong-atoms3-web.yaml and dabwrong-stickc-plus-web.yaml.
+# For the shared builds it also writes the update manifests from the files it built and
+# checks that the device would find its own build in the manifest it reads.
 # It uses dummy secrets made on the fly: no real Wi-Fi or API values are needed or stored.
 name: Firmware build
 
@@ -43,7 +44,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config: [dabwrong.yaml, dabwrong-atoms3.yaml, dabwrong-web.yaml, dabwrong-atoms3-web.yaml]
+        config:
+          - dabwrong.yaml
+          - dabwrong-atoms3.yaml
+          - dabwrong-stickc-plus.yaml
+          - dabwrong-web.yaml
+          - dabwrong-atoms3-web.yaml
+          - dabwrong-stickc-plus-web.yaml
     steps:
       - uses: actions/checkout@v7
 
@@ -100,22 +107,27 @@ jobs:
       - name: Check the update manifest
         if: endsWith(matrix.config, '-web.yaml')
         run: |
-          # Same steps as a release: name the files, write the manifest, then check
-          # that the board's chip finds an ota block whose MD5 matches the OTA file.
+          # Same steps as a release: name the files, write the manifests, then check that
+          # the manifest this build checks for updates has an ota block for the board's chip,
+          # and that it is this board's file with a matching MD5.
           prefix=${{ matrix.config }}; prefix=${prefix%-web.yaml}
           chip=$(grep -m1 -o 'ESPHOME_VARIANT "[^"]*"' firmware/.esphome/build/*/src/esphome/core/defines.h | cut -d'"' -f2)
+          source=$(grep -m1 -o 'source: https://[^ ]*manifest[^ ]*\.json' /tmp/config.yaml | sed 's/^source: //')
+          test -n "$source" || { echo "::error::No update source in ${{ matrix.config }}"; exit 1; }
           mkdir -p /tmp/site/firmware
           cp "$(find firmware/.esphome/build -name firmware.factory.bin | head -n 1)" "/tmp/site/firmware/${prefix}-dev.factory.bin"
           cp "$(find firmware/.esphome/build -name firmware.ota.bin | head -n 1)" "/tmp/site/firmware/${prefix}-dev.ota.bin"
           python3 tools/release/make_manifest.py --site /tmp/site --version dev --release-url https://example.invalid/
-          python3 - "$chip" "/tmp/site/firmware/${prefix}-dev.ota.bin" <<'CHECK'
+          python3 - "$chip" "$prefix" "/tmp/site/$(basename "$source")" <<'CHECK'
           import hashlib, json, sys
-          chip, ota = sys.argv[1], sys.argv[2]
-          manifest = json.load(open("/tmp/site/manifest.json"))
+          chip, prefix, path = sys.argv[1:]
+          manifest = json.load(open(path))
           build = next((b for b in manifest["builds"] if b["chipFamily"] == chip), None)
-          assert build, f"no build for {chip}"
-          want = hashlib.md5(open(ota, "rb").read()).hexdigest()
-          assert build["ota"]["md5"] == want, "MD5 doesn't match the OTA file"
-          print(f"{chip}: ota {build['ota']['path']} md5 {want}")
+          assert build, f"no build for {chip} in {path}"
+          want = f"firmware/{prefix}-dev.ota.bin"
+          assert build["ota"]["path"] == want, f"{path} offers {build['ota']['path']}, not {want}"
+          md5 = hashlib.md5(open(f"/tmp/site/{want}", "rb").read()).hexdigest()
+          assert build["ota"]["md5"] == md5, "MD5 doesn't match the OTA file"
+          print(f"{chip}: {path} offers {want} md5 {md5}")
           CHECK
           echo "${{ matrix.config }}: update manifest OK for $chip" >> "$GITHUB_STEP_SUMMARY"

@@ -41,6 +41,8 @@ Press the whole face of the Atom Matrix.
 
 Change the three temperatures on the device (hold the button) or in Home Assistant (on the device page under Configuration) to suit your banger and your calibration. The ready window and alerts stay as you set them. Starting a profile is the same as typing its temperature into Target temperature, so Home Assistant and the dashboard follow it.
 
+On the M5StickC Plus, button A (the big one under the screen) does all of this. Button B on the side turns the buzzer on or off straight away, and the screen shows Muted along the bottom while it's off.
+
 A single click waits a moment before it acts, to tell it apart from a double click. The profile dots need LED alerts on; the pips need the buzzer.
 
 ## Demo mode

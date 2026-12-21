@@ -1,0 +1,16 @@
+# DabWrong for the browser installer (https://timmmnnn.github.io/DabWrong/), M5StickC Plus.
+#
+# The same firmware as dabwrong-stickc-plus.yaml, built with no Wi-Fi or API secrets in
+# the same way as dabwrong-web.yaml. The StickC Plus has the same chip as the Atom Matrix,
+# so it has its own install button and its own manifest; the update check reads that
+# manifest, so a StickC is never offered the Atom Matrix build.
+#
+# To build your own copy with your secrets, use dabwrong-stickc-plus.yaml instead.
+# The release workflow builds this file; you don't need to edit it.
+
+substitutions:
+  update_manifest: https://timmmnnn.github.io/DabWrong/manifest-stickc-plus.json
+
+packages:
+  dabwrong: !include dabwrong-stickc-plus.yaml
+  prebuilt: !include prebuilt.yaml

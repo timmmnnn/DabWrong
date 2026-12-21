@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Install DabWrong</title>
-  <meta name="description" content="Flash DabWrong onto an M5Stack Atom Matrix from your browser. No ESPHome setup needed.">
+  <meta name="description" content="Flash DabWrong onto an M5Stack Atom Matrix, AtomS3 or M5StickC Plus from your browser. No ESPHome setup needed.">
   <meta property="og:title" content="Install DabWrong">
-  <meta property="og:description" content="Flash DabWrong onto an M5Stack Atom Matrix from your browser.">
+  <meta property="og:description" content="Flash DabWrong onto an M5Stack Atom or M5StickC Plus from your browser.">
   <meta property="og:image" content="social-preview.png">
   <link rel="icon" type="image/png" sizes="32x32" href="dabwrong-mark-32.png">
   <link rel="apple-touch-icon" href="dabwrong-mark-180.png">
@@ -57,6 +57,7 @@
     }
     .install-btn:hover { filter: brightness(1.1); }
     .install-btn:focus-visible { outline: 3px solid var(--matrix-black); outline-offset: 3px; }
+    .board { margin-top: 0; }
     .note {
       border-left: 4px solid var(--heat-blue);
       padding: 4px 0 4px 16px;
@@ -78,35 +79,50 @@
   </header>
 
   <h1>Install DabWrong from your browser</h1>
-  <p class="lede">Plug in an M5Stack Atom Matrix, press Install, and pick your Wi-Fi. No ESPHome setup needed.</p>
-  <p class="version">Firmware __VERSION__ · M5Stack Atom Matrix</p>
+  <p class="lede">Plug in your board, press its Install button, and pick your Wi-Fi. No ESPHome setup needed.</p>
+  <p class="version">Firmware __VERSION__</p>
 
   <div class="card">
+    <h2 class="board">M5Stack Atom Matrix or AtomS3</h2>
+    <p>The page picks the right build for the Atom you plug in.</p>
     <esp-web-install-button manifest="manifest.json">
       <button slot="activate" class="install-btn">Install DabWrong</button>
       <p slot="unsupported">Your browser can't talk to USB devices. Open this page in Chrome or Edge on a computer.</p>
       <p slot="not-allowed">This page has to be opened over https to install. Use the link from the DabWrong README.</p>
     </esp-web-install-button>
-    <p class="note">Needs Chrome or Edge on a Mac, Windows or Linux computer, and a USB-C cable that carries data, not only power.</p>
   </div>
+
+  <!-- stickc-plus -->
+  <div class="card">
+    <h2 class="board">M5StickC Plus</h2>
+    <p>For the StickC Plus v1 or v1.1 only. It has the same chip as the Atom Matrix, so it has its own button.</p>
+    <esp-web-install-button manifest="manifest-stickc-plus.json">
+      <button slot="activate" class="install-btn">Install on StickC Plus</button>
+      <p slot="unsupported">Your browser can't talk to USB devices. Open this page in Chrome or Edge on a computer.</p>
+      <p slot="not-allowed">This page has to be opened over https to install. Use the link from the DabWrong README.</p>
+    </esp-web-install-button>
+  </div>
+  <!-- /stickc-plus -->
+
+  <p class="note">Needs Chrome or Edge on a Mac, Windows or Linux computer, and a USB-C cable that carries data, not only power. Use the button for your board: the wrong one installs firmware for the wrong pins.</p>
 
   <h2>How it goes</h2>
   <ol>
-    <li><strong>Plug the Atom Matrix in</strong> over USB-C. The sensor can be attached or not.</li>
-    <li><strong>Press Install DabWrong</strong> and pick the Atom's port in the list that pops up. For a first install, let it erase the device.</li>
+    <li><strong>Plug your board in</strong> over USB-C. The sensor can be attached or not.</li>
+    <li><strong>Press the Install button for your board</strong> and pick its port in the list that pops up. For a first install, let it erase the device.</li>
     <li><strong>Pick your Wi-Fi</strong> when the page asks. The firmware takes about a minute to write.</li>
     <li><strong>Add it to Home Assistant.</strong> It shows up as discovered: DabWrong. Then allow it to perform Home Assistant actions (Settings &gt; Devices &amp; services &gt; ESPHome &gt; DabWrong &gt; Configure), so the ready and dunk alerts reach your phone.</li>
     <li><strong>Set your target</strong> and the other settings from Home Assistant. The device remembers them, so it keeps working away from home.</li>
   </ol>
-  <p><span class="dot" aria-hidden="true"></span>A dim dot in the middle of the grid means it's powered and idle.</p>
+  <p><span class="dot" aria-hidden="true"></span>On the Atom Matrix, a dim dot in the middle of the grid means it's powered and idle. On the AtomS3 and StickC Plus, the screen says Idle.</p>
 
   <h2>If something's off</h2>
-  <p><strong>No port in the list?</strong> Try another cable, then install the USB serial driver for the Atom from M5Stack's site and reload this page.</p>
+  <p><strong>No port in the list?</strong> Try another cable, then install the USB serial driver for your board from M5Stack's site and reload this page.</p>
   <p><strong>Never asked for Wi-Fi?</strong> The device starts its own hotspot called DabWrong. Join it from your phone and pick your network on the page that opens.</p>
   <p><strong>Updating?</strong> On firmware newer than 0.2.0, Home Assistant offers each new release as a Firmware update: press Install under Settings &gt; Updates. You can also plug it in and press Install here again. Say no to erasing, and it keeps your Wi-Fi and settings.</p>
 
   <h2>Already use ESPHome?</h2>
-  <p>Build it yourself from <a href="https://github.com/timmmnnn/DabWrong/blob/main/firmware/dabwrong.yaml"><code>firmware/dabwrong.yaml</code></a> with your own secrets and an API encryption key. This page installs a shared build with no API key, made from <a href="https://github.com/timmmnnn/DabWrong/blob/main/firmware/dabwrong-web.yaml"><code>firmware/dabwrong-web.yaml</code></a>.</p>
+  <p>Build it yourself from <a href="https://github.com/timmmnnn/DabWrong/blob/main/firmware/dabwrong.yaml"><code>firmware/dabwrong.yaml</code></a> (or <code>dabwrong-atoms3.yaml</code>, <code>dabwrong-stickc-plus.yaml</code>) with your own secrets and an API encryption key. This page installs a shared build with no API key, made from <a href="https://github.com/timmmnnn/DabWrong/blob/main/firmware/dabwrong-web.yaml"><code>firmware/dabwrong-web.yaml</code></a> and the other <code>-web.yaml</code> files.</p>
   <p>Before you dab with it, read the <a href="https://github.com/timmmnnn/DabWrong/blob/main/docs/safety.md">safety notes</a> and calibrate it against an IR gun or a thermocouple.</p>
 
   <footer>
