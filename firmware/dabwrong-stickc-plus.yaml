@@ -151,8 +151,7 @@ binary_sensor:
                 - lambda: |-
                     id(toast_kind) = 0;
                     id(toast_until) = millis() + 1200;
-                    if (!id(sound_on).state) id(beeper).stop();
-                    else id(beeper).play("on:d=32,o=6,b=200:c");
+                    id(play_sound).execute(std::string(id(sound_on).state ? "on" : "off"));
       - min_length: 1s
         max_length: 5s
         then:
@@ -335,7 +334,7 @@ script:
             id(profile_picked_ms) = now - 600000;   // no scrolling, just the profile
             id(profile_until) = now + 4000;
             id(peek_until) = id(profile_until);
-            if (id(sound_on).state) id(beeper).play("peek:d=32,o=6,b=200:c");
+            id(play_sound).execute(std::string("peek"));
             return;
           }
           id(select_profile).execute(dabwrong::next_profile(id(profile_sel)));
@@ -350,7 +349,7 @@ script:
           auto call = id(screen_layout).make_call();
           call.set_index(i);
           call.perform();
-          if (id(sound_on).state) id(beeper).play("lay:d=32,o=7,b=200:c");
+          id(play_sound).execute(std::string("click"));
 
   - id: flip_screen
     mode: queued

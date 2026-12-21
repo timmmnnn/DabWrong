@@ -258,6 +258,23 @@ globals:
 
 # ---------- Settings exposed to Home Assistant ----------
 number:
+  # How loud the buzzer is. A passive buzzer is loudest with its square wave at half duty,
+  # so 100% here is half duty and lower settings narrow the pulses.
+  - platform: template
+    id: buzzer_volume
+    name: Buzzer volume
+    icon: mdi:volume-medium
+    unit_of_measurement: "%"
+    min_value: 10
+    max_value: 100
+    step: 10
+    initial_value: 80
+    restore_value: true
+    optimistic: true
+    entity_category: config
+    on_value:
+      - lambda: id(beeper).set_gain(0.5f * x / 100.0f);
+
   - platform: template
     id: target_temp
     name: Target temperature
@@ -459,6 +476,33 @@ select:
     optimistic: true
     restore_value: true
     entity_category: config
+
+  # Plays one of the device's sounds, to hear them all from Home Assistant
+  - platform: template
+    id: try_sound
+    name: Try a sound
+    icon: mdi:music-note
+    options:
+      - "Low profile"
+      - "Medium profile"
+      - "High profile"
+      - "Heating"
+      - "Stop torch"
+      - "Ready"
+      - "Cooled past target"
+      - "Dunk alarm"
+      - "Sensor not answering"
+    optimistic: true
+    entity_category: config
+    set_action:
+      - lambda: |-
+          static const char *const names[][2] = {
+              {"Low profile", "low"}, {"Medium profile", "medium"}, {"High profile", "high"},
+              {"Heating", "heat"}, {"Stop torch", "stop"}, {"Ready", "ready"},
+              {"Cooled past target", "cooled"}, {"Dunk alarm", "dunk"},
+              {"Sensor not answering", "error"}};
+          for (const auto &n : names)
+            if (x == n[0]) id(play_sound).execute(std::string(n[1]));
 
 switch:
   - platform: template
@@ -712,6 +756,56 @@ text_sensor:
 
 # ---------- Logic ----------
 script:
+  # Every sound in one place, each kept short. A profile is one beep that is higher for
+  # each step up (Low, Medium, High), and a few effects mark the moments that matter.
+  # Buzzer off silences them all (except the blip that says it just went off), and Buzzer
+  # volume sets how loud. Something you pressed plays at once; a background sound (heating,
+  # cooled past target) doesn't cut off an alert that's still playing.
+  - id: play_sound
+    mode: queued
+    parameters:
+      sound: string
+    then:
+      - lambda: |-
+          struct Tune { const char *name; int rank; const char *rtttl; };
+          static const Tune tunes[] = {
+              // You pressed something (rank 3)
+              {"low", 3, "low:d=16,o=6,b=200:c"},
+              {"medium", 3, "medium:d=16,o=6,b=200:g"},
+              {"high", 3, "high:d=16,o=7,b=200:c"},
+              {"peek", 3, "peek:d=32,o=6,b=200:e"},
+              {"edit", 3, "edit:d=32,o=6,b=200:c,e,g"},
+              {"done", 3, "done:d=32,o=6,b=200:g,e"},
+              {"up", 3, "up:d=32,o=7,b=200:d"},
+              {"down", 3, "down:d=32,o=6,b=200:a"},
+              {"on", 3, "on:d=32,o=6,b=200:c,g"},
+              {"off", 3, "off:d=32,o=6,b=200:g,c"},
+              {"click", 3, "click:d=64,o=7,b=200:c"},
+              // Alerts (rank 2)
+              {"ready", 2, "ready:d=16,o=6,b=150:c,e,g,8c7,16p,g,4c7"},
+              {"stop", 2, "stop:d=16,o=7,b=200:e,p,e,p,8e"},
+              {"dunk", 2, "dunk:d=16,o=6,b=150:e,c,8p,e,c"},
+              {"error", 2, "error:d=16,o=5,b=160:c#6,c,8p,c#6,c"},
+              // Background (rank 1)
+              {"heat", 1, "heat:d=32,o=6,b=225:c,e,g"},
+              {"cooled", 1, "cooled:d=16,o=6,b=180:g,e,8c"},
+          };
+          const Tune *tune = nullptr;
+          for (const auto &t : tunes)
+            if (sound == t.name) tune = &t;
+          if (tune == nullptr) {
+            ESP_LOGW("sound", "No sound called %s", sound.c_str());
+            return;
+          }
+          if (!id(sound_on).state && sound != "off") return;
+          static int playing_rank = 0;
+          if (id(beeper).is_playing()) {
+            if (tune->rank < playing_rank) return;
+            id(beeper).stop();   // play() is ignored while something is playing
+          }
+          playing_rank = tune->rank;
+          id(beeper).play(tune->rtttl);
+
   - id: evaluate
     mode: restart
     then:
@@ -730,6 +824,7 @@ script:
           static dabwrong::Memory mem;
           mem.zone = id(zone);
           mem.session_hot = id(session_hot);
+          const int prev = mem.zone;
           const auto out = dabwrong::evaluate(mem, id(surface_c), settings, millis());
           id(zone) = mem.zone;
           id(session_hot) = mem.session_hot;
@@ -739,6 +834,12 @@ script:
           id(state_text).publish_state(dabwrong::zone_name(mem.zone));
           if (out.stop_flash) id(flash_until) = 0;
           if (out.ready_alert) id(ready_alert).execute();
+          // A rising chirp when a heat-up starts, a soft falling one when it cools out of the
+          // bottom of the ready window
+          else if (prev == dabwrong::ZONE_IDLE && mem.zone == dabwrong::ZONE_BELOW)
+            id(play_sound).execute(std::string("heat"));
+          else if ((prev == dabwrong::ZONE_READY || prev == dabwrong::ZONE_TOO_HOT) && mem.zone == dabwrong::ZONE_BELOW)
+            id(play_sound).execute(std::string("cooled"));
 
   - id: update_led
     mode: restart
@@ -809,11 +910,9 @@ script:
           call.set_value(t);
           call.perform();
           id(profile_announce) = true;
-          if (id(sound_on).state) {
-            static const char *const pips[] = {"p1:d=32,o=6,b=200:c", "p2:d=32,o=6,b=200:c,p,c",
-                                               "p3:d=32,o=6,b=200:c,p,c,p,c"};
-            id(beeper).play(pips[p]);
-          }
+          // One beep, higher for each profile
+          static const char *const beeps[] = {"low", "medium", "high"};
+          id(play_sound).execute(std::string(beeps[p]));
       - if:
           condition:
             lambda: return id(profile_announce);
@@ -873,14 +972,14 @@ script:
             id(profile_picked_ms) = now - 600000;   // past the scroll, straight to the dots
             id(profile_until) = now + ${dots_seconds} * 1000;
             ESP_LOGI("profile", "Finished editing the %s profile", dabwrong::profile_name(p));
-            if (id(sound_on).state) id(beeper).play("done:d=16,o=6,b=180:g,c");
+            id(play_sound).execute(std::string("done"));
           } else {
             id(edit_until) = now + dabwrong::EDIT_TIMEOUT_MS;
             id(edit_changed_ms) = now;
             id(profile_until) = 0;
             ESP_LOGI("profile", "Editing the %s profile: tap +5, double-tap -5, hold to finish",
                      dabwrong::profile_name(p));
-            if (id(sound_on).state) id(beeper).play("edit:d=16,o=6,b=180:c,e,g");
+            id(play_sound).execute(std::string("edit"));
           }
 
   # A tap (+5) or double tap (-5) while editing: change the profile's temperature setting
@@ -903,7 +1002,7 @@ script:
           id(edit_until) = now + dabwrong::EDIT_TIMEOUT_MS;
           id(edit_changed_ms) = now;
           ESP_LOGI("profile", "%s profile now %.0f °C", dabwrong::profile_name(p), t);
-          if (id(sound_on).state) id(beeper).play(delta > 0 ? "up:d=32,o=6,b=200:g" : "down:d=32,o=5,b=200:g");
+          id(play_sound).execute(std::string(delta > 0 ? "up" : "down"));
 
   - id: ready_alert
     mode: restart
@@ -917,16 +1016,7 @@ script:
           data:
             temperature: !lambda 'return to_string((int) id(surface_c));'
             demo: !lambda 'return id(demo_mode).state ? "true" : "false";'
-      - if:
-          condition:
-            switch.is_on: sound_on
-          then:
-            - if:
-                condition:
-                  rtttl.is_playing:
-                then:
-                  - rtttl.stop:
-            - rtttl.play: "ready:d=16,o=6,b=160:c,e,g,8c7,p,c,e,g,8c7"
+      - lambda: id(play_sound).execute(std::string("ready"));
 
   - id: dunk_alert
     mode: restart
@@ -939,16 +1029,7 @@ script:
           data:
             temperature: !lambda 'return to_string((int) id(surface_c));'
             demo: !lambda 'return id(demo_mode).state ? "true" : "false";'
-      - if:
-          condition:
-            switch.is_on: sound_on
-          then:
-            - if:
-                condition:
-                  rtttl.is_playing:
-                then:
-                  - rtttl.stop:
-            - rtttl.play: "dunk:d=8,o=5,b=140:g,p,g,p,g"
+      - lambda: id(play_sound).execute(std::string("dunk"));
 
 # ---------- Demo mode ----------
 # Feeds a simulated banger into the same path as the sensor, 4 times a second, so the
