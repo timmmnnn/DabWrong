@@ -175,7 +175,7 @@ font:
       weight: 800
     id: font_state
     size: 13
-    glyphs: " ABCDEGHIKLMNOPRSTUWY"
+    glyphs: " ABCDEGHIKLMNOPRSTUVWY"
 
   # The Household reading, with tenths: smaller than font_temp so "36.6°" fits
   - file:
@@ -243,6 +243,17 @@ display:
         it.print(cx, 22, id(font_state), fg, TextAlign::CENTER, "STOP TORCH");
         if (have_t) it.printf(cx, 62, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
         it.printf(cx, 104, id(font_small), fg, TextAlign::CENTER, "Soaked %d s", id(soak_secs));
+        return;
+      }
+
+      // Editing the Household emissivity (long press on Household)
+      if ((int32_t) (id(edit_until) - now) > 0 && dabwrong::is_household(id(profile_sel))) {
+        it.filled_rectangle(0, 0, W, 26, c_white);
+        it.print(cx, 13, id(font_state), c_black, TextAlign::CENTER, "EMISSIVITY");
+        it.printf(cx, 52, id(font_house), c_white, TextAlign::CENTER, "%.2f", id(house_emissivity).state);
+        it.print(cx, 84, id(font_small), c_muted, TextAlign::CENTER, "Tap +0.01");
+        it.print(cx, 100, id(font_small), c_muted, TextAlign::CENTER, "Double-tap -0.01");
+        it.print(cx, 116, id(font_small), c_muted, TextAlign::CENTER, "Hold to finish");
         return;
       }
 

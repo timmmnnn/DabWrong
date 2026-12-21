@@ -103,7 +103,7 @@ Household is the fourth profile, after High: a plain thermometer for things arou
 - **Aim:** the 5° sensor reads a spot about a twelfth of the distance across (1 cm at 12 cm), so hold it close to small things. It reads the surface, not the inside: stir a drink or a bath first.
 - **Not a medical thermometer:** use it for a rough idea, not to check a fever.
 
-Hold the button on Household to see the profile again; there's no temperature to edit. Calibrate in a dab profile, as before.
+Hold the button on Household to edit its emissivity, the same way as a profile's temperature: tap to add 0.01, double-tap (StickC Plus: button B) to take 0.01 off, and hold again to finish (or leave it 20 seconds). The StickC Plus and the AtomS3 show EMISSIVITY and the value; the Atom Matrix scrolls it in hundredths in white (95 for 0.95). It stays between 0.50 and 1.00 and is saved straight away, the same as changing Household emissivity in Home Assistant. Calibrate in a dab profile, as before.
 
 ## Demo mode
 

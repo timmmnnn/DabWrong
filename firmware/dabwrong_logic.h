@@ -348,6 +348,20 @@ inline uint32_t profile_dots(int p) {
 // things in a house (skin, food, water, paint, wood, fabric, plastic) are 0.90 to 0.98,
 // so 0.95 reads them as well as the quartz calibration reads a banger.
 inline constexpr float QUARTZ_EMISSIVITY = 0.95f;
+
+// Editing the Household emissivity on the device, the same way as a profile's temperature:
+// a tap raises it by HOUSE_E_STEP, a double tap (or StickC button B) lowers it, inside the
+// setting's range in Home Assistant. Kept to whole hundredths so taps never drift.
+inline constexpr float HOUSE_E_STEP = 0.01f;
+inline constexpr float HOUSE_E_MIN = 0.50f;
+inline constexpr float HOUSE_E_MAX = 1.00f;
+inline float adjust_household_emissivity(float e, float delta) {
+  if (std::isnan(e)) return NAN;
+  float v = roundf((e + (delta > 0 ? HOUSE_E_STEP : delta < 0 ? -HOUSE_E_STEP : 0.0f)) * 100.0f) / 100.0f;
+  return v < HOUSE_E_MIN ? HOUSE_E_MIN : v > HOUSE_E_MAX ? HOUSE_E_MAX : v;
+}
+// The emissivity in hundredths, for the Atom Matrix grid's scrolling digits (0.95 -> 95)
+inline int emissivity_hundredths(float e) { return std::isnan(e) ? 0 : (int) lroundf(e * 100.0f); }
 inline float household_emissivity(float calibrated, float surface) {
   if (std::isnan(calibrated)) return surface;
   if (std::isnan(surface) || surface <= 0) return calibrated;

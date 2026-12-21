@@ -17,7 +17,8 @@
 #     except that the first click only shows the profile in use ("Press again to change");
 #     clicks while it's on show pick the next profile and make it the target. Hold 1-3 s
 #     to edit the profile. After High comes Household: one plain screen with the reading
-#     to a tenth of a degree, no target and no alerts (docs/usage.md#household-profile).
+#     to a tenth of a degree, no target and no alerts (docs/usage.md#household-profile);
+#     hold on Household to edit its emissivity (A +0.01, B -0.01).
 #   Button B (on the right side) turns the buzzer on or off at once. The Buzzer switch in
 #     Home Assistant does the same, and the screen shows "Muted" while it's off.
 #   The power button (on the left side): a short press shows the next screen layout, or only wakes the screen if it's dark. Held about 4 seconds it
@@ -817,7 +818,7 @@ font:
       weight: 800
     id: font_state
     size: 14
-    glyphs: " ACDEFGHIKLMNOPRSTUWY"
+    glyphs: " ACDEFGHIKLMNOPRSTUVWY"
 
   # The Household reading, with tenths: a size smaller than font_temp so "36.6°" fits
   - file:
@@ -908,6 +909,17 @@ display:
         if (have_t && id(at_limit)) it.printf(cx, 136, id(font_temp), fg, TextAlign::CENTER, "%.0f+", t);
         else if (have_t) it.printf(cx, 136, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
         it.printf(cx, 196, id(font_small), fg, TextAlign::CENTER, "Soaked %d s", id(soak_secs));
+        return;
+      }
+
+      // Editing the Household emissivity (long press on Household)
+      if ((int32_t) (id(edit_until) - now) > 0 && dabwrong::is_household(id(profile_sel))) {
+        it.filled_rectangle(0, 0, W, 32, c_white);
+        it.print(cx, 16, id(font_state), c_black, TextAlign::CENTER, "EMISSIVITY");
+        it.printf(cx, 90, id(font_house), c_white, TextAlign::CENTER, "%.2f", id(house_emissivity).state);
+        it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Tap +0.01");
+        it.print(cx, 172, id(font_small), c_muted, TextAlign::CENTER, "Side button -0.01");
+        it.print(cx, 210, id(font_small), c_muted, TextAlign::CENTER, "Hold to finish");
         return;
       }
 

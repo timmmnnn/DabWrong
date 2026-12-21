@@ -137,12 +137,14 @@ light:
                 return;
               }
 
-              // Editing a profile (long press): its temperature, over and over in the profile's colour
+              // Editing a profile (long press): its temperature, over and over in the profile's colour.
+              // Household: its emissivity in hundredths (95 for 0.95), in white.
               if ((int32_t) (id(edit_until) - now) > 0) {
                 const int p = dabwrong::profile_to_start(id(profile_sel));
-                const int temp = (int) lroundf(dabwrong::profile_temp(p, id(profile_low).state,
-                                                                     id(profile_medium).state,
-                                                                     id(profile_high).state));
+                const int temp = dabwrong::is_household(p)
+                    ? dabwrong::emissivity_hundredths(id(house_emissivity).state)
+                    : (int) lroundf(dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state,
+                                                           id(profile_high).state));
                 const auto rgb = dabwrong::profile_rgb(p);
                 const int frame = dabwrong::edit_scroll_frame(temp, now - id(edit_changed_ms), ${scroll_ms});
                 const uint32_t digits = dabwrong::scroll_frame(temp, frame);
@@ -1345,13 +1347,6 @@ script:
           const uint32_t now = millis();
           if ((int32_t) (id(press_ignore_until) - now) > 0) return;
           const int p = dabwrong::profile_to_start(id(profile_sel));
-          // Household has no temperature to edit: show it instead
-          if (dabwrong::is_household(p)) {
-            id(edit_until) = 0;
-            id(profile_picked_ms) = now - 600000;
-            id(profile_until) = now + ${dots_seconds} * 1000;
-            return;
-          }
           id(profile_sel) = p;
           if ((int32_t) (id(edit_until) - now) > 0) {
             // Finished: show the profile's dots for a moment
@@ -1364,12 +1359,16 @@ script:
             id(edit_until) = now + dabwrong::EDIT_TIMEOUT_MS;
             id(edit_changed_ms) = now;
             id(profile_until) = 0;
-            ESP_LOGI("profile", "Editing the %s profile: tap +5, double-tap -5, hold to finish",
-                     dabwrong::profile_name(p));
+            if (dabwrong::is_household(p))
+              ESP_LOGI("profile", "Editing the Household emissivity: tap +0.01, double-tap -0.01, hold to finish");
+            else
+              ESP_LOGI("profile", "Editing the %s profile: tap +5, double-tap -5, hold to finish",
+                       dabwrong::profile_name(p));
             id(play_sound).execute(std::string("edit"));
           }
 
   # A tap (+5) or double tap (-5) while editing: change the profile's temperature setting
+  # (on Household, the Household emissivity, 0.01 a tap)
   - id: edit_step
     mode: queued
     parameters:
@@ -1377,7 +1376,20 @@ script:
     then:
       - lambda: |-
           const int p = dabwrong::profile_to_start(id(profile_sel));
-          if (dabwrong::is_household(p)) return;
+          if (dabwrong::is_household(p)) {
+            // Household: the emissivity, 0.01 a tap
+            const float e = dabwrong::adjust_household_emissivity(id(house_emissivity).state, delta);
+            if (std::isnan(e)) return;
+            auto call = id(house_emissivity).make_call();
+            call.set_value(e);
+            call.perform();
+            const uint32_t now = millis();
+            id(edit_until) = now + dabwrong::EDIT_TIMEOUT_MS;
+            id(edit_changed_ms) = now;
+            ESP_LOGI("profile", "Household emissivity now %.2f", e);
+            id(play_sound).execute(std::string(delta > 0 ? "up" : "down"));
+            return;
+          }
           number::Number *num = id(profile_low);
           if (p == 1) num = id(profile_medium);
           else if (p == 2) num = id(profile_high);
