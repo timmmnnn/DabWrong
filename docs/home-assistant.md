@@ -73,13 +73,14 @@ A session ends when State has been Idle for 30 seconds, or when DabWrong has bee
 | `sensor.dabwrong_last_session` | when the last session started, with its values and the 20 most recent sessions as attributes |
 | `sensor.dabwrong_last_session_time_to_ready`, `_peak`, `_time_in_window`, `_length` | one number per session, kept in Home Assistant's long-term statistics for good |
 | `sensor.dabwrong_sessions_today`, `sensor.dabwrong_sessions_last_7_days` | counts from the recent sessions list |
+| `sensor.dabwrong_average_peak_last_7_days`, `sensor.dabwrong_average_time_to_ready_last_7_days`, `sensor.dabwrong_reached_ready_last_7_days` | the weekly summary: average peak, average time to ready (sessions that never got there left out) and the share of sessions that reached ready, over the same last 7 days as the count |
 | `input_boolean.dabwrong_session_active` and the `..._session_` helpers | the session in progress; the automations fill these in |
 | `script.dabwrong_session_finish` | ends and logs the session in progress, if one ever doesn't end on its own |
 | `script.dabwrong_session_clear_history` | empties the recent sessions list and the count; the long-term statistics stay |
 
 Each finished session also fires a `dabwrong_session_logged` event with the same values, if you want an automation of your own, such as a note to your phone with the session summary.
 
-The dashboard's Sessions section shows a session while it runs, the last session's numbers, the ten most recent sessions as a table and a 30-day trend of time to ready and time in the window. The trend uses Home Assistant's daily averages, and a day with no session carries the last value forward, so read it as a trend rather than a per-session list.
+The dashboard's Sessions section shows a session while it runs, the last session's numbers, a weekly summary (once a session has been logged in the last 7 days), the ten most recent sessions as a table and a 30-day trend of time to ready and time in the window. The trend uses Home Assistant's daily averages, and a day with no session carries the last value forward, so read it as a trend rather than a per-session list.
 
 To install it, once:
 

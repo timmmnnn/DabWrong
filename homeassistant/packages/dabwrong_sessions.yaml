@@ -393,3 +393,53 @@ template:
             {% if as_datetime(s.start) >= today_at() - timedelta(days=6) %}{% set ns.n = ns.n + 1 %}{% endif %}
           {% endfor %}
           {{ ns.n }}
+
+  # Weekly summary: averages over the same last 7 days as the count above, from
+  # the recent sessions list (so at most the last 20 sessions). Unknown until a
+  # session has been logged in that time.
+  - sensor:
+      - name: DabWrong average peak last 7 days
+        unique_id: dabwrong_average_peak_last_7_days
+        icon: mdi:thermometer-high
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        state: >-
+          {%- set since = today_at() - timedelta(days=6) -%}
+          {%- set ns = namespace(t=0, n=0) -%}
+          {%- for x in state_attr('sensor.dabwrong_last_session', 'sessions') or []
+                if x.start is defined and as_datetime(x.start) is not none and as_datetime(x.start) >= since -%}
+            {%- set v = x.peak | float(none) if x.peak is defined else none -%}
+            {%- if v is number -%}{%- set ns.t = ns.t + v -%}{%- set ns.n = ns.n + 1 -%}{%- endif -%}
+          {%- endfor -%}
+          {{ (ns.t / ns.n) | round(0) if ns.n > 0 else none }}
+      # Sessions that never reached ready are left out of this average.
+      - name: DabWrong average time to ready last 7 days
+        unique_id: dabwrong_average_time_to_ready_last_7_days
+        icon: mdi:timer-check-outline
+        unit_of_measurement: min
+        device_class: duration
+        state_class: measurement
+        state: >-
+          {%- set since = today_at() - timedelta(days=6) -%}
+          {%- set ns = namespace(t=0, n=0) -%}
+          {%- for x in state_attr('sensor.dabwrong_last_session', 'sessions') or []
+                if x.start is defined and as_datetime(x.start) is not none and as_datetime(x.start) >= since -%}
+            {%- set v = x.ready_after | float(none) if x.ready_after is defined else none -%}
+            {%- if v is number -%}{%- set ns.t = ns.t + v -%}{%- set ns.n = ns.n + 1 -%}{%- endif -%}
+          {%- endfor -%}
+          {{ (ns.t / ns.n) | round(1) if ns.n > 0 else none }}
+      - name: DabWrong reached ready last 7 days
+        unique_id: dabwrong_reached_ready_last_7_days
+        icon: mdi:check-circle-outline
+        unit_of_measurement: "%"
+        state_class: measurement
+        state: >-
+          {%- set since = today_at() - timedelta(days=6) -%}
+          {%- set ns = namespace(r=0, n=0) -%}
+          {%- for x in state_attr('sensor.dabwrong_last_session', 'sessions') or []
+                if x.start is defined and as_datetime(x.start) is not none and as_datetime(x.start) >= since -%}
+            {%- set ns.n = ns.n + 1 -%}
+            {%- if x.ready_after is defined and x.ready_after | float(none) is number -%}{%- set ns.r = ns.r + 1 -%}{%- endif -%}
+          {%- endfor -%}
+          {{ (100 * ns.r / ns.n) | round(0) | int if ns.n > 0 else none }}
