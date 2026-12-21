@@ -39,7 +39,7 @@ r hero.py --out build/colour-blue.png  --mask build/colour-blue_m.png  --res 900
 $PY finalize.py media heroes rig stickc states colourways exploded social
 $PY compose.py media/app.png
 $PY diagram.py media/how-it-works.png
-$PY atoms3_screens.py media/atoms3-screens.png --fonts fonts
+$PY atoms3_screens.py media/atoms3-screens.png --layouts media/atoms3-layouts.png --fonts fonts
 $PY stickc_screens.py media/stickc-screens.png --layouts media/stickc-layouts.png --fonts fonts
 
 cp media/*.png "$OUT/"

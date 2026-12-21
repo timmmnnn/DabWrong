@@ -29,6 +29,14 @@ The hardware notes say what has actually been tried. Anything else passes the bu
 - **Hold at target** ([#33](https://github.com/timmmnnn/DabWrong/pull/33)): the reading has to stay in the ready window for a set time (3 seconds to start) before it counts as Ready. On the StickC Plus. The Matrix and AtomS3 builds have it but haven't been flashed with it.
 - **Green-to-red glass** ([#33](https://github.com/timmmnnn/DabWrong/pull/33)): the StickC Plus glass fades from green at the bottom to red at the top.
 - **StickC Plus screen layouts** ([#34](https://github.com/timmmnnn/DabWrong/pull/34)): the power button cycles five layouts (Glass, Glass minimal, Ring, Ring minimal and Graph), which can also be picked from Home Assistant. On the StickC Plus.
+- **Heat soak coach** ([#41](https://github.com/timmmnnn/DabWrong/pull/41)): torch past the target and the device says when it has soaked long enough to stop the torch, with STOP TORCH on the screen, a purple flash on the Matrix and a Home Assistant event. Installed on the StickC Plus, not yet seen on a real heat-up.
+- **Cooling-curve countdown** ([#42](https://github.com/timmmnnn/DabWrong/pull/42)): the Ready in countdown fits the banger's cooling curve and learns its cooling time from each session. Installed on the StickC Plus, not yet seen on a real heat-up.
+- **Sensor lock-up recovery** ([#43](https://github.com/timmmnnn/DabWrong/pull/43)): when the sensor stops answering, the device resets it by itself, the StickC Plus also cuts its power, and Home Assistant hears if it stays silent. Installed on the StickC Plus and reset by hand three times; not yet seen on a real lock-up.
+- **AtomS3 catch-up** ([#40](https://github.com/timmmnnn/DabWrong/pull/40)): the Glass and Ring layouts, the first-click profile peek and a font fix, with the heat soak coach on every layout. Passes the build check; not installed on an AtomS3.
+- **Sounds** ([#44](https://github.com/timmmnnn/DabWrong/pull/44)): one beep per profile that rises in pitch, short sounds for heating, stop the torch, ready, cooled, dunk and a silent sensor, Buzzer volume and Try a sound. Installed on the StickC Plus.
+- **Hold at target on the dashboard** ([#35](https://github.com/timmmnnn/DabWrong/pull/35)): a tile for the setting and a Battery saving group for the StickC Plus. The Matrix was flashed with Hold at target.
+- **Phone alerts with the profile** ([#36](https://github.com/timmmnnn/DabWrong/pull/36)): the ready alert names the profile and target, with an optional mute switch. Tried: it reached a phone.
+- **Weekly session summary** ([#38](https://github.com/timmmnnn/DabWrong/pull/38)): for the last 7 days, the average peak, the average time to ready and how many sessions reached ready, on the dashboard.
 
 ## Planned
 
@@ -39,25 +47,18 @@ The hardware notes say what has actually been tried. Anything else passes the bu
 
 Work that's open now. None of it counts as done until it's merged and tried.
 
-- **Sensor lock-up recovery.** The sensor once got stuck showing "--" on the StickC Plus until a full power off and on. The device should notice, reset the sensor's connection by itself and say so if it stays silent.
-- **Phone alert when ready.** A ready alert on a phone from Home Assistant, with a mute switch.
-- **Hold at target on the Matrix and dashboard.** A dashboard tile for the new setting ([#35](https://github.com/timmmnnn/DabWrong/pull/35), open), and the Matrix flashed with it.
-- **AtomS3 catch-up.** Bring the AtomS3 build up to date with today's StickC Plus and Matrix changes.
 - **StickC Plus updates from releases.** Move a StickC Plus built in the ESPHome builder onto firmware updates from GitHub releases in Home Assistant.
-- **Weekly session summary.** Weekly counts and averages from the Home Assistant session log, on the dashboard.
 
 ## Ideas
 
 Ideas to explore, not promises.
 
-- **Learned cooling-curve countdown.** Learn how a banger cools from logged sessions, so the Ready in countdown is a better guess. (Session history is done: see the session log in [docs/home-assistant.md](docs/home-assistant.md).)
 - **Rate your dabs.** Rate a session after it ends, and over time learn the temperature you like best.
-- **Heat-soak coach.** Guide each heat soak: how hot to go, and when it's cooled to the target.
 - **Spoken ready alert** on home speakers through Home Assistant.
 - **Per-banger calibration profiles**, chosen from Home Assistant.
 - **A small aiming LED** like competitor devices have.
 
-Done from the old ideas list: AtomS3 support with a temperature screen (0.3.0, not tried on hardware) and the session log in Home Assistant.
+Done from the old ideas list: AtomS3 support with a temperature screen (0.3.0, not tried on hardware), the session log in Home Assistant, the learned cooling-curve countdown and the heat soak coach.
 
 ## Open questions
 
