@@ -51,6 +51,9 @@
 substitutions:
   buzzer_pin: GPIO2     # the StickC Plus's own buzzer
   screen_rotation: "0"  # 0 with button A below the screen; 180 to turn it upside down
+  sensor_sda: "32"      # the Grove port (used by the bus below and the sensor reset)
+  sensor_scl: "33"
+  sensor_power_switch: "true"   # the power chip can switch the Grove port's 5 V (EXTEN)
 
 packages:
   dabwrong: !include dabwrong.yaml
@@ -109,8 +112,8 @@ wifi:
 i2c:
   # Grove port: yellow G32 = SDA, white G33 = SCL. If the sensor isn't found, swap these two.
   - id: bus_grove
-    sda: GPIO32
-    scl: GPIO33
+    sda: GPIO${sensor_sda}
+    scl: GPIO${sensor_scl}
     frequency: 100kHz   # MLX90614 SMBus max is 100 kHz
   # Inside the stick: the AXP192 power chip (address 0x34: screen power, battery, Grove 5 V)
   - id: bus_internal
@@ -302,8 +305,10 @@ script:
           const uint32_t ms = id(slow_reads_idle).state && id(screen_asleep) ? 1000 : 250;
           if (id(mlx_sensor).get_update_interval() != ms) {
             id(mlx_sensor).set_update_interval(ms);
-            id(mlx_sensor).stop_poller();
-            id(mlx_sensor).start_poller();
+            if (!id(sensor_resetting)) {   // a sensor reset restarts the readings itself
+              id(mlx_sensor).stop_poller();
+              id(mlx_sensor).start_poller();
+            }
           }
           ESP_LOGD("power", "Wi-Fi %s, CPU %d MHz, readings every %u ms", high ? "high" : "light",
                    (int) pm.max_freq_mhz, (unsigned) ms);
@@ -341,6 +346,26 @@ script:
           id(select_profile).execute(dabwrong::next_profile(id(profile_sel)));
 
   # The power button: the next screen layout, kept after a restart
+  # The sensor reset (dabwrong.yaml) cuts the Grove port's 5 V for a second when the sensor
+  # stops answering: AXP192 register 0x12, bit 6 (EXTEN). On USB power the port may stay
+  # powered; the reset logs whether the cut reached the sensor.
+  - id: !remove sensor_power_off
+  - id: sensor_power_off
+    then:
+      - lambda: |-
+          auto *axp = id(axp192);
+          if (axp == nullptr) return;
+          uint8_t on = 0;
+          if (axp->read_byte(0x12, &on)) axp->write_byte(0x12, on & ~0x40);
+  - id: !remove sensor_power_on
+  - id: sensor_power_on
+    then:
+      - lambda: |-
+          auto *axp = id(axp192);
+          if (axp == nullptr) return;
+          uint8_t on = 0;
+          if (axp->read_byte(0x12, &on)) axp->write_byte(0x12, on | 0x40);
+
   - id: next_layout
     mode: queued
     then:
@@ -866,6 +891,28 @@ display:
           if (i == p) it.filled_circle(cx - 16 + i * 16, 210, 5, accent);
           else it.circle(cx - 16 + i * 16, 210, 5, c_muted);
         }
+        return;
+      }
+
+      // The sensor isn't answering: say so, instead of a bare "--", and what the StickC is
+      // doing about it (it resets the sensor by itself, see sensor_reset in dabwrong.yaml).
+      // Not in demo mode, which needs no sensor.
+      if (id(sensor_silent) && !id(demo_mode).state) {
+        it.filled_rectangle(0, 0, W, 32, c_amber);
+        it.print(cx, 16, id(font_state), c_black, TextAlign::CENTER, "SENSOR");
+        it.print(cx, 72, id(font_state), c_amber, TextAlign::CENTER, "NOT");
+        it.print(cx, 94, id(font_state), c_amber, TextAlign::CENTER, "ANSWERING");
+        const int tries = id(sensor_tries);
+        if (id(sensor_resetting)) {
+          it.print(cx, 140, id(font_small), c_white, TextAlign::CENTER, "Resetting it");
+        } else if (tries < 3) {
+          it.print(cx, 140, id(font_small), c_white, TextAlign::CENTER, "Trying again");
+        } else {
+          it.print(cx, 140, id(font_small), c_white, TextAlign::CENTER, "Check the cable");
+          it.print(cx, 160, id(font_small), c_white, TextAlign::CENTER, "or turn the StickC");
+          it.print(cx, 180, id(font_small), c_white, TextAlign::CENTER, "off and on");
+        }
+        if (tries > 0) it.printf(cx, 226, id(font_small), c_muted, TextAlign::CENTER, "%d %s", tries, tries == 1 ? "reset" : "resets");
         return;
       }
 
