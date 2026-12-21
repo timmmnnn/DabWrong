@@ -46,6 +46,17 @@ While you calibrate, the StickC says "Steady" near the bottom of the screen once
 
 A single click waits a moment before it acts, to tell it apart from a double tap in edit mode. The profile dots need LED alerts on; the pips need the buzzer.
 
+## The Ready in countdown
+
+After the heat soak, while the banger cools down toward the ready window, the AtomS3 and StickC Plus screens show "Ready in 20 s" and the Ready in sensor in Home Assistant gives the same. It counts to the ready alert itself: the time to cool into the window plus the Hold at target.
+
+A hot banger cools fast at first and slower as it gets closer to room temperature, following Newton's law of cooling. Each second the device fits that curve to the readings it has just taken, so the countdown gets sharper as the banger cools. Right at the peak, before there are enough readings, it uses your banger's cooling time, which it learns by itself: every cool-down that reaches the ready window (8 seconds or longer, not in demo mode) updates the Banger cooling time setting. The first one replaces the starting guess of 125 s, and later ones move it part of the way, so one odd session doesn't throw it off.
+
+- **Banger cooling time** (Home Assistant, Configuration): what it has learned, in seconds. A bigger, thicker banger cools more slowly and has a longer time. You can set it by hand.
+- **Relearn banger cooling**: starts the learning over, for a new banger or a new spot for the sensor.
+
+How close it is: replayed on four cool-downs from a real StickC Plus, the countdown was typically within a second (0.8 s) and within 4 seconds 9 times in 10, against 1.4 s and 9 s for the straight-line estimate the firmware used before. Those were short stretches, so expect it to improve as it learns your banger. The countdown shows whole seconds up to a minute and steps of 5 seconds further off, and never ticks up by a second from noise.
+
 ## Demo mode
 
 Demo mode lets you try DabWrong before the sensor is fitted, or show someone how it works without a torch. Turn on **Demo mode** in Home Assistant (on the device page under Configuration, or in the dashboard's Settings). The device then plays a simulated session through the same logic as a real one, so the grid, the State, the ready and dunk alerts, the buzzer and the dashboard all behave as they would with a real banger.

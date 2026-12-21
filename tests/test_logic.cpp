@@ -7,6 +7,9 @@
 
 #include "check.h"
 #include "dabwrong_logic.h"
+#include "cooling_curves.h"
+
+#include <algorithm>
 
 #include <vector>
 
@@ -810,12 +813,19 @@ TEST(countdown_to_ready_only_while_cooling_above_the_window) {
   CHECK(std::isnan(seconds_to_ready(NAN, 250, 8, -1.5f)));
   // Too far off to say
   CHECK(std::isnan(seconds_to_ready(390, 250, 8, -0.2f)));
-  // Shown as whole seconds under 10, then in steps of 5
+  // Shown as whole seconds up to a minute, then in steps of 5
   CHECK_EQ(countdown_shown(0.2f), 1);
   CHECK_EQ(countdown_shown(7.3f), 8);
-  CHECK_EQ(countdown_shown(11.0f), 15);
-  CHECK_EQ(countdown_shown(20.0f), 20);
+  CHECK_EQ(countdown_shown(11.0f), 11);
+  CHECK_EQ(countdown_shown(59.5f), 60);
+  CHECK_EQ(countdown_shown(61.0f), 65);
   CHECK_EQ(countdown_shown(NAN), -1);
+  // Up by a second or two from noise: it stays put; down, or a real change, it moves
+  CHECK_EQ(countdown_steady(20, 21), 20);
+  CHECK_EQ(countdown_steady(20, 22), 20);
+  CHECK_EQ(countdown_steady(20, 19), 19);
+  CHECK_EQ(countdown_steady(20, 30), 30);
+  CHECK_EQ(countdown_steady(-1, 30), 30);
 }
 
 TEST(a_stuck_hot_reading_counts_as_the_sensor_limit) {
@@ -958,4 +968,174 @@ TEST(hold_still_arms_the_dunk_alarm) {
   for (float t = 270; t >= 100; t -= 5) d.read(t);
   CHECK_EQ(d.alerts, 0);
   CHECK(!d.mem.session_hot);   // it armed, then fired and disarmed below 120 °C
+}
+
+// ---------- The cooling-curve countdown ----------
+namespace {
+
+// A banger cooling along Newton's law from `from` with cooling time `tau`
+float newton(float from, float tau, float secs) { return COOL_ROOM + (from - COOL_ROOM) * expf(-secs / tau); }
+
+// When a curve of readings (one a second) first gets down to `to`, by straight-line
+// interpolation between the readings
+template <size_t N>
+float crossing(const curves::Point (&c)[N], float to) {
+  for (size_t i = 1; i < N; i++)
+    if (c[i].t <= to) return c[i - 1].s + (c[i - 1].t - to) / (c[i - 1].t - c[i].t) * (c[i].s - c[i - 1].s);
+  return NAN;
+}
+
+template <size_t N>
+float whole_tau(const curves::Point (&c)[N]) {
+  CoolingFit f;
+  for (const auto &p : c) cool_fit_add(f, 1.0, p.s, log((double) p.t - COOL_ROOM));
+  float k = NAN, var = NAN;
+  CHECK(cool_fit_rate(f, k, var));
+  return 1.0f / k;
+}
+
+struct Errors {
+  std::vector<float> fit, line;
+  static float part(std::vector<float> v, float q) {
+    std::sort(v.begin(), v.end());
+    return v.empty() ? NAN : v[(size_t) (v.size() * q)];
+  }
+  float median(const std::vector<float> &v) const { return part(v, 0.5f); }
+};
+
+// Runs the countdown and the old straight-line estimate along a real curve for a few ready
+// windows inside it, and collects how far off each was (in seconds, before the hold),
+// starting 2 seconds in. tau_learned: what other sessions taught.
+template <size_t N>
+void replay(const curves::Point (&c)[N], float tau_learned, int sessions, Errors &e) {
+  const float hi = c[0].t, lo = c[N - 1].t;
+  for (float frac : {0.35f, 0.5f, 0.65f, 0.8f, 0.9f}) {
+    const float top = hi - (hi - lo) * frac;
+    const float tol = 5, target = top - tol;
+    const float when = crossing(c, top);
+    Countdown cd;
+    float trend = 0, last = NAN;
+    for (size_t i = 0; i < N && c[i].t > top; i++) {
+      if (!std::isnan(last)) trend = 0.6f * trend + 0.4f * (c[i].t - last);
+      last = c[i].t;
+      const auto out = countdown_step(cd, c[i].t, i == 0 ? -1.0f : trend, (uint32_t) (c[i].s * 1000), target, tol,
+                                      0, tau_learned, sessions);
+      if (i < 2) continue;
+      const float left = when - c[i].s;
+      if (!std::isnan(out.seconds)) e.fit.push_back(fabsf(out.seconds - left));
+      const float line = seconds_to_ready(c[i].t, target, tol, trend);
+      if (!std::isnan(line)) e.line.push_back(fabsf(line - left));
+    }
+  }
+}
+
+}  // namespace
+
+TEST(cooling_countdown_follows_a_newton_curve) {
+  // Target 290 ±5, Hold at target 3 s, a banger with a 120 s cooling time from 360 °C.
+  // Top of the window 295: it gets there after 120 ln(335/270) = 25.9 s, Ready 3 s later.
+  Countdown c;
+  const float tau = 120, ready_at = 120 * logf(335.0f / 270.0f) + 3;
+  int shown = -1, last_shown = 1000;
+  for (int s = 0; s <= 25; s++) {
+    const float t = newton(360, tau, s);
+    const auto out = countdown_step(c, t, -2.0f, s * 1000u, 290, 5, 3, tau, 3);
+    CHECK(!std::isnan(out.seconds));
+    CHECK_NEAR(out.seconds, ready_at - s, 0.5);
+    shown = countdown_steady(last_shown == 1000 ? -1 : last_shown, countdown_shown(out.seconds));
+    CHECK(shown <= last_shown);   // never counts up
+    last_shown = shown;
+  }
+  // In the window: it counts down the hold, and teaches the cooling time once
+  auto out = countdown_step(c, newton(360, tau, 26), -2.0f, 26000u, 290, 5, 3, tau, 3);
+  CHECK(out.learned);
+  CHECK_NEAR(out.session_tau, 120, 3);
+  CHECK_NEAR(out.seconds, 3, 0.01);
+  out = countdown_step(c, newton(360, tau, 27), -2.0f, 27000u, 290, 5, 3, tau, 3);
+  CHECK(!out.learned);
+  CHECK_NEAR(out.seconds, 2, 0.01);
+  out = countdown_step(c, newton(360, tau, 29), -2.0f, 29000u, 290, 5, 3, tau, 3);
+  CHECK(std::isnan(out.seconds));   // the ready alert's moment: the countdown is done
+}
+
+TEST(cooling_countdown_corrects_a_wrong_learned_time) {
+  // It learned 200 s, but tonight's banger cools in 90 s: within a few seconds the live
+  // fit takes over and the estimate is within a second
+  Countdown c;
+  const float truth = 90 * logf(335.0f / 270.0f);
+  float last = NAN;
+  for (int s = 0; s <= 10; s++) {
+    const auto out = countdown_step(c, newton(360, 90, s), -2.0f, s * 1000u, 290, 5, 0, 200, 5);
+    if (s == 0) CHECK(out.seconds > truth + 10);   // the learned time alone is well off
+    last = out.seconds;
+  }
+  CHECK_NEAR(last, truth - 10, 1.0);
+}
+
+TEST(cooling_countdown_starts_only_when_cooling_above_the_window) {
+  Countdown c;
+  CHECK(std::isnan(countdown_step(c, 350, 2.0f, 0, 290, 5, 3, 120, 0).seconds));    // heating up
+  CHECK(std::isnan(countdown_step(c, 350, -0.1f, 1000, 290, 5, 3, 120, 0).seconds));  // holding
+  CHECK(std::isnan(countdown_step(c, 280, -2.0f, 2000, 290, 5, 3, 120, 0).seconds));  // already in the window
+  CHECK(std::isnan(countdown_step(c, NAN, -2.0f, 3000, 290, 5, 3, 120, 0).seconds));  // no reading
+  CHECK(!std::isnan(countdown_step(c, 350, -2.0f, 4000, 290, 5, 3, 120, 0).seconds));
+  // Too far off to say: over 10 minutes
+  Countdown far;
+  CHECK(std::isnan(countdown_step(far, 500, -1.0f, 0, 100, 5, 3, 600, 3).seconds));
+}
+
+TEST(cooling_countdown_rides_out_a_glance_away_and_restarts_on_the_torch) {
+  Countdown c;
+  for (int s = 0; s < 8; s++) countdown_step(c, newton(360, 120, s), -2.0f, s * 1000u, 290, 5, 3, 120, 3);
+  // The sensor looks at the room for a second: the countdown carries on from the curve
+  const float expect = 120 * logf((newton(360, 120, 8) - 25) / 270.0f) + 3;
+  auto out = countdown_step(c, 40, -20.0f, 8000, 290, 5, 3, 120, 3);
+  CHECK_NEAR(out.seconds, expect, 0.5);
+  out = countdown_step(c, newton(360, 120, 9), -2.0f, 9000, 290, 5, 3, 120, 3);
+  CHECK_NEAR(out.seconds, expect - 1, 0.5);
+  // The torch goes back on: no countdown until it cools again
+  out = countdown_step(c, 340, 5.0f, 10000, 290, 5, 3, 120, 3);
+  CHECK(std::isnan(out.seconds));
+  CHECK(!c.cooling);
+  // Five readings in a row somewhere else (the banger moved): it starts over from there
+  Countdown m;
+  for (int s = 0; s < 5; s++) countdown_step(m, newton(360, 120, s), -2.0f, s * 1000u, 290, 5, 3, 120, 3);
+  for (int s = 5; s < 10; s++) out = countdown_step(m, newton(330, 120, s), -2.0f, s * 1000u, 290, 5, 3, 120, 3);
+  CHECK_NEAR(out.seconds, 120 * logf((newton(330, 120, 9) - 25) / 270.0f) + 3, 1.0);
+}
+
+TEST(learning_the_cooling_time) {
+  CHECK_NEAR(learn_cool_tau(125, 0, 140), 140, 0.01);       // the first session replaces the guess
+  CHECK_NEAR(learn_cool_tau(140, 1, 100), 120, 0.01);       // the second moves it half way
+  CHECK_NEAR(learn_cool_tau(120, 5, 150), 129, 0.01);       // later ones 30% of the way
+  CHECK_NEAR(learn_cool_tau(120, 5, 5000), 120 + 0.3f * (COOL_TAU_MAX - 120), 0.01);  // kept in range
+  CHECK_NEAR(learn_cool_tau(120, 5, NAN), 120, 0.01);
+  // A short stretch (under 8 s to the window) teaches nothing
+  Countdown c;
+  CountdownOut out;
+  for (int s = 0; s <= 5; s++) out = countdown_step(c, newton(305, 120, s), -2.0f, s * 1000u, 290, 5, 3, 120, 3);
+  CHECK(!out.learned);
+  // The blend: before any session the learned time counts for less
+  CHECK(cool_prior_spread(0) > cool_prior_spread(3));
+  CHECK_NEAR(cool_blend_rate(NAN, 0, false, NAN, NAN), 1 / COOL_TAU_DEFAULT, 1e-6);
+}
+
+TEST(cooling_countdown_beats_the_straight_line_on_real_curves) {
+  // Tonight's four stretches. Each is replayed with the cooling time the other three would
+  // have taught, as after a few sessions. The fit's typical error should be a second or
+  // two, and well under the straight-line estimate's.
+  const float ta = whole_tau(curves::curve_a), tb = whole_tau(curves::curve_b);
+  const float tc = whole_tau(curves::curve_c), td = whole_tau(curves::curve_d);
+  CHECK(ta > 80 && ta < 200 && tb > 80 && tb < 200 && tc > 60 && tc < 200 && td > 80 && td < 200);
+  Errors e;
+  replay(curves::curve_a, (tb + tc + td) / 3, 3, e);
+  replay(curves::curve_b, (ta + tc + td) / 3, 3, e);
+  replay(curves::curve_c, (ta + tb + td) / 3, 3, e);
+  replay(curves::curve_d, (ta + tb + tc) / 3, 3, e);
+  const float fit = e.median(e.fit), line = e.median(e.line);
+  std::printf("    real curves: off by %.1f s typically and %.1f s at worst 1 in 10 with the curve fit,"
+              " %.1f s and %.1f s with the straight line\n",
+              fit, Errors::part(e.fit, 0.9f), line, Errors::part(e.line, 0.9f));
+  CHECK(fit < 1.5f);
+  CHECK(fit < line);
 }

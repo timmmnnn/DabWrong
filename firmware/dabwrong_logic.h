@@ -437,7 +437,8 @@ inline bool passing_up(float trend, float trend_band) { return trend > trend_ban
 // ---------- Ready countdown ----------
 // After the heat soak, while the banger cools toward the ready window, how many seconds
 // until it gets there at the rate it's cooling now. NAN when it isn't above the window
-// and cooling, or it's too far off to say (over 10 minutes).
+// and cooling, or it's too far off to say (over 10 minutes). The straight-line estimate
+// the screens used before the cooling curve below; kept for the tests and older builds.
 inline constexpr float COUNTDOWN_MIN_RATE = 0.2f;   // °C per second: slower than this, no estimate
 inline float seconds_to_ready(float t, float target, float tol, float trend) {
   if (std::isnan(t) || std::isnan(trend)) return NAN;
@@ -447,12 +448,213 @@ inline float seconds_to_ready(float t, float target, float tol, float trend) {
   return s > 600 ? NAN : s;
 }
 
-// The countdown as shown: whole seconds under 10, then steps of 5, so it doesn't flicker
+// The countdown as shown: whole seconds up to a minute, then steps of 5, so it doesn't
+// flicker while it's still far off
 inline int countdown_shown(float seconds) {
   if (std::isnan(seconds)) return -1;
-  if (seconds < 10) return std::max(1, (int) ceilf(seconds));
+  if (seconds <= 60) return std::max(1, (int) ceilf(seconds));
   return (int) (ceilf(seconds / 5.0f) * 5.0f);
 }
+
+#ifndef DABWRONG_COOLING_CURVE
+#define DABWRONG_COOLING_CURVE
+// ---------- Ready countdown from the cooling curve ----------
+// A hot banger cools toward the room along Newton's law: T(t) = room + (T0 - room) e^(-t/tau),
+// so ln(T - room) falls in a straight line. Each second while it cools above the window,
+// a least-squares line through ln(T - room) gives the cooling rate k = 1/tau now (recent
+// seconds count most, so it follows the fast first drop after the torch and the slower
+// cooling after). Until there are enough readings, and blended in after, it uses the
+// banger's cooling time learned from earlier sessions. The time to the top of the window
+// is then ln((T - room) / (top - room)) / k, plus the Hold at target.
+// When a cooling stretch reaches the window, its whole-stretch cooling time is what it
+// teaches (learn_cool_tau). All of it is a few dozen sums a second.
+// Tested against real cooling curves in tests/.
+inline constexpr float COOL_ROOM = 25;               // °C the banger cools toward
+inline constexpr float COOL_HALF_LIFE_S = 6;         // live fit: a reading's weight halves every 6 s
+inline constexpr float COOL_TAU_DEFAULT = 125;       // s: a quartz banger's cooling time before any learning
+inline constexpr float COOL_TAU_MIN = 30;
+inline constexpr float COOL_TAU_MAX = 600;
+inline constexpr float COOL_JUMP = 12;               // °C off the curve in one reading: the sensor looked away
+inline constexpr int COOL_JUMPS_RESTART = 5;         // that many in a row: it's somewhere new, start over
+inline constexpr float COOL_REHEAT = 3;              // °C above the last reading: the torch is back on
+inline constexpr float COOL_LEARN_MIN_S = 8;         // a stretch this long or longer teaches the cooling time
+inline constexpr float COOL_MAX_S = 600;             // further off than this: no countdown
+inline constexpr float COOL_START_RATE = 0.2f;       // °C per second: cooling at least this fast starts it
+
+// A countdown that goes up by a second or two because of noise stays where it was
+inline int countdown_steady(int shown_before, int shown_now) {
+  if (shown_before > 0 && shown_now > shown_before && shown_now - shown_before <= 2) return shown_before;
+  return shown_now;
+}
+
+// Decayed sums of x (seconds) and y = ln(T - room), for a weighted straight-line fit
+struct CoolingFit {
+  double s = 0, sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0;
+};
+
+inline void cool_fit_add(CoolingFit &f, double decay, double x, double y) {
+  f.s = decay * f.s + 1;
+  f.sx = decay * f.sx + x;
+  f.sy = decay * f.sy + y;
+  f.sxx = decay * f.sxx + x * x;
+  f.sxy = decay * f.sxy + x * y;
+  f.syy = decay * f.syy + y * y;
+}
+
+// The fitted cooling rate k (per second) and its variance; false with fewer than 3 readings
+inline bool cool_fit_rate(const CoolingFit &f, float &k, float &var) {
+  if (f.s < 2.5) return false;
+  const double mx = f.sx / f.s, my = f.sy / f.s;
+  const double cxx = f.sxx / f.s - mx * mx;
+  if (cxx < 0.5) return false;
+  const double cxy = f.sxy / f.s - mx * my;
+  const double cyy = f.syy / f.s - my * my;
+  const double b = cxy / cxx;
+  // Spread of the readings round the line, never less than the sensor's own noise
+  // (about 0.3% of the temperature above the room)
+  const double r2 = std::max(cyy - b * cxy, 0.003 * 0.003);
+  k = (float) -b;
+  var = (float) (r2 / (cxx * f.s));
+  return true;
+}
+
+// How sure the learned cooling time is: a rough guess before any session, closer after a few
+inline float cool_prior_spread(int sessions) { return sessions >= 3 ? 0.2f : sessions >= 1 ? 0.3f : 0.35f; }
+
+// The learned rate and the live fit, each counted by how sure it is
+inline float cool_blend_rate(float tau_learned, int sessions, bool have_live, float k_live, float var_live) {
+  const float tau = std::isnan(tau_learned) || tau_learned < COOL_TAU_MIN ? COOL_TAU_DEFAULT : tau_learned;
+  const float k_prior = 1.0f / tau;
+  if (!have_live || std::isnan(k_live) || !(var_live > 0)) return k_prior;
+  const float sd = cool_prior_spread(sessions) * k_prior;
+  const float w_prior = 1.0f / (sd * sd), w_live = 1.0f / var_live;
+  const float k = (k_prior * w_prior + k_live * w_live) / (w_prior + w_live);
+  return k > 0 ? k : k_prior;
+}
+
+// Seconds for a banger at t to cool to `to` at rate k; NAN when it's not above it
+inline float cool_seconds(float t, float to, float k, float room = COOL_ROOM) {
+  if (std::isnan(t) || std::isnan(to) || !(k > 0) || t <= to || to <= room + 1) return NAN;
+  return logf((t - room) / (to - room)) / k;
+}
+
+// The new learned cooling time after a session taught `session_tau`: the first session
+// replaces the starting guess, later ones move it part of the way
+inline float learn_cool_tau(float tau_before, int sessions_before, float session_tau) {
+  if (std::isnan(session_tau)) return tau_before;
+  const float s = std::min(std::max(session_tau, COOL_TAU_MIN), COOL_TAU_MAX);
+  if (std::isnan(tau_before) || sessions_before <= 0) return s;
+  const float w = std::max(0.3f, 1.0f / (sessions_before + 1));
+  return tau_before + w * (s - tau_before);
+}
+
+struct Countdown {
+  bool cooling = false;     // counting down: cooling from above the window, or holding in it
+  bool entered = false;     // reached the window, holding for Hold at target
+  uint32_t start_ms = 0;    // when the cooling stretch started
+  uint32_t entered_ms = 0;  // when it reached the window
+  float last_t = NAN;       // the last reading the fit took, and when (s after start)
+  float last_x = 0;
+  int jumps = 0;            // readings in a row that were off the curve
+  CoolingFit live;          // recent seconds count most
+  CoolingFit whole;         // the whole stretch, to learn from
+};
+
+struct CountdownOut {
+  float seconds = NAN;      // until the ready alert; NAN: no countdown
+  bool learned = false;     // a stretch just reached the window: session_tau is what it taught
+  float session_tau = NAN;
+  float tau_now = NAN;      // the cooling time the countdown is using
+};
+
+// One step a second. t: the reading; trend: the smoothed °C per second (to see that it's
+// cooling); hold_s: Hold at target; tau_learned and sessions: what earlier sessions taught.
+inline CountdownOut countdown_step(Countdown &c, float reading, float trend, uint32_t now_ms, float target, float tol,
+                                   float hold_s, float tau_learned, int sessions, float room = COOL_ROOM) {
+  float t = reading;
+  CountdownOut out;
+  const float top = target + tol, bottom = target - tol;
+  if (std::isnan(t) || std::isnan(target) || top <= room + 5) {
+    c = Countdown{};
+    return out;
+  }
+  if (!c.cooling) {
+    if (t <= top || std::isnan(trend) || trend > -COOL_START_RATE) return out;
+    c = Countdown{};
+    c.cooling = true;
+    c.start_ms = now_ms;
+  }
+  const float x = (now_ms - c.start_ms) / 1000.0f;   // unsigned maths, so millis() wrapping is fine
+  const double decay = exp2(-1.0 / COOL_HALF_LIFE_S);
+
+  float k_live = NAN, var_live = NAN;
+  const bool have_live = cool_fit_rate(c.live, k_live, var_live);
+  const float k_learned = cool_blend_rate(tau_learned, sessions, false, NAN, NAN);
+
+  bool take = true;
+  if (!std::isnan(c.last_t)) {
+    if (t > c.last_t + COOL_REHEAT && t > top) {   // the torch is back on: wait for the next cool-down
+      c = Countdown{};
+      return out;
+    }
+    // Where the curve says it should be now; far off means the sensor looked away
+    const float k_now = have_live && k_live > 0 ? k_live : k_learned;
+    const float expect = room + (c.last_t - room) * expf(-k_now * (x - c.last_x));
+    if (fabsf(t - expect) > COOL_JUMP) {
+      take = false;
+      t = expect;   // carry on from the curve, as if it were still looking at the banger
+      if (++c.jumps >= COOL_JUMPS_RESTART) {     // it's somewhere new: start the fit again from here
+        const bool was_entered = c.entered;
+        t = reading;
+        c = Countdown{};
+        c.cooling = t > top || (was_entered && t >= bottom);
+        c.start_ms = now_ms;
+        if (!c.cooling) return out;
+        take = true;
+      }
+    }
+  }
+  if (take && t > room + 5) {
+    const float xx = (now_ms - c.start_ms) / 1000.0f;
+    const double y = log((double) t - room);
+    cool_fit_add(c.live, decay, xx, y);
+    cool_fit_add(c.whole, 1.0, xx, y);
+    c.last_t = t;
+    c.last_x = xx;
+    c.jumps = 0;
+  }
+
+  float k_fit = NAN, var_fit = NAN;
+  const bool have_fit = cool_fit_rate(c.live, k_fit, var_fit);
+  const float k = cool_blend_rate(tau_learned, sessions, have_fit && k_fit > 0, k_fit, var_fit);
+  out.tau_now = 1.0f / k;
+
+  if (t > top) {   // still above the window (again)
+    c.entered = false;
+    const float s = cool_seconds(t, top, k, room);
+    if (!std::isnan(s) && s + hold_s <= COOL_MAX_S) out.seconds = s + hold_s;
+    return out;
+  }
+  if (t < bottom) {  // below the window: the countdown is over either way
+    c = Countdown{};
+    return out;
+  }
+  // In the window: teach the stretch's cooling time once, then count down the hold
+  if (!c.entered) {
+    c.entered = true;
+    c.entered_ms = now_ms;
+    float k_whole = NAN, var_whole = NAN;
+    if (x >= COOL_LEARN_MIN_S && cool_fit_rate(c.whole, k_whole, var_whole) && k_whole > 0) {
+      out.learned = true;
+      out.session_tau = std::min(std::max(1.0f / k_whole, COOL_TAU_MIN), COOL_TAU_MAX);
+    }
+  }
+  const float left = hold_s - (now_ms - c.entered_ms) / 1000.0f;
+  if (left > 0) out.seconds = left;
+  else c = Countdown{};
+  return out;
+}
+#endif  // DABWRONG_COOLING_CURVE
 
 enum Accent : int { ACCENT_MUTED, ACCENT_BLUE, ACCENT_GREEN, ACCENT_AMBER, ACCENT_RED };
 

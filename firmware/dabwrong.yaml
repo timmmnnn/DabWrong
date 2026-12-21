@@ -243,6 +243,10 @@ globals:
   - id: trend              # smoothed °C per second, + heating, - cooling
     type: float
     initial_value: '0'
+  - id: cool_sessions      # cooling stretches that have taught the Banger cooling time
+    type: int
+    restore_value: true
+    initial_value: '0'
   - id: session_hot        # set once the banger reaches the ready window; arms the dunk alarm
     type: bool
     initial_value: 'false'
@@ -300,6 +304,24 @@ number:
     max_value: 15
     step: 1
     initial_value: 3
+    restore_value: true
+    optimistic: true
+    mode: box
+    entity_category: config
+
+  # Banger cooling time: how fast your banger cools, learned from each cool-down that
+  # reaches the ready window, so the Ready in countdown is close from the peak onward.
+  # Seconds for the gap to room temperature to shrink to about a third (Newton's law).
+  # The device updates it itself; Relearn banger cooling starts it over.
+  - platform: template
+    id: cool_tau
+    name: Banger cooling time
+    icon: mdi:snowflake-thermometer
+    unit_of_measurement: s
+    min_value: 30
+    max_value: 600
+    step: 1
+    initial_value: 125
     restore_value: true
     optimistic: true
     mode: box
@@ -525,6 +547,16 @@ switch:
 
 button:
   - platform: template
+    name: Relearn banger cooling
+    icon: mdi:restore
+    entity_category: config
+    on_press:
+      - lambda: |-
+          id(cool_sessions) = 0;
+          auto call = id(cool_tau).make_call();
+          call.set_value(dabwrong::COOL_TAU_DEFAULT);
+          call.perform();
+  - platform: template
     name: Test alert
     icon: mdi:bell-ring
     entity_category: diagnostic
@@ -586,7 +618,8 @@ sensor:
     filters:
       - throttle_average: 1s   # 4 Hz logic on the device, 1 Hz to Home Assistant
 
-  # After the heat soak, seconds until it cools into the ready window; empty otherwise
+  # After the heat soak, seconds until the ready alert (it cools into the ready window, then
+  # the Hold at target); empty otherwise
   - platform: template
     id: ready_in
     name: Ready in
@@ -998,16 +1031,33 @@ interval:
           }
 
   # Once a second: how fast it's heating or cooling, and after the heat soak, how long until
-  # it cools into the ready window (the Ready in sensor; the screens show it too)
+  # the ready alert (the Ready in sensor; the screens show it too). The countdown fits the
+  # banger's cooling curve as it cools, starting from the cooling time learned from earlier
+  # sessions (dabwrong_logic.h, tested on real curves in tests/).
   - interval: 1s
     then:
       - lambda: |-
           static float last = NAN;
+          static dabwrong::Countdown countdown;
+          static int shown_before = -1;
           const float t = id(surface_c);
           id(trend) = dabwrong::next_trend(id(trend), t, last);
           last = t;
-          const float s = dabwrong::seconds_to_ready(t, id(target_temp).state, id(tolerance).state, id(trend));
-          const int shown = dabwrong::countdown_shown(s);
+          const auto out = dabwrong::countdown_step(countdown, t, id(trend), millis(), id(target_temp).state,
+                                                    id(tolerance).state, id(ready_hold).state, id(cool_tau).state,
+                                                    id(cool_sessions));
+          // A cool-down that reached the window teaches the banger's cooling time (not in demo mode)
+          if (out.learned && !id(demo_mode).state) {
+            const float tau = dabwrong::learn_cool_tau(id(cool_tau).state, id(cool_sessions), out.session_tau);
+            ESP_LOGI("countdown", "Cooled in %.0f s (cooling time); banger cooling time %.0f -> %.0f s",
+                     out.session_tau, id(cool_tau).state, tau);
+            id(cool_sessions) += 1;
+            auto call = id(cool_tau).make_call();
+            call.set_value(roundf(tau));
+            call.perform();
+          }
+          const int shown = dabwrong::countdown_steady(shown_before, dabwrong::countdown_shown(out.seconds));
+          shown_before = shown;
           if (shown < 0) {
             if (!std::isnan(id(ready_in).state)) id(ready_in).publish_state(NAN);
           } else if (id(ready_in).state != shown) {
