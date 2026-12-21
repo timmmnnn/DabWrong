@@ -123,16 +123,57 @@ i2c:
 
 binary_sensor:
   # Button A, the big button under the screen (G37). A press while the screen is dark
-  # only wakes it.
-  - id: !extend front_button
+  # only wakes it. Unlike the Atoms there is no double click: every click acts as soon as
+  # it's released, so each one is its own step with its own beep however fast you press.
+  # While editing a profile, button B takes 5 °C off (button A adds 5).
+  - id: !remove front_button
+  - platform: gpio
+    id: front_button
+    internal: true
     pin:
       number: GPIO37
       inverted: true
     on_press:
       - script.execute: wake_screen
+    on_click:
+      # Click: +5 °C while editing; otherwise stop an alert, or show the profile, or the next one
+      - min_length: 10ms
+        max_length: 800ms
+        then:
+          - script.execute: button_click
+      # Hold for 1 to 3 seconds: edit the profile on show, or finish editing
+      - min_length: 1s
+        max_length: 3s
+        then:
+          - script.execute: toggle_edit
+      # While editing, a longer hold finishes too, so any hold over a second leaves edit mode
+      - min_length: 3001ms
+        max_length: 3999ms
+        then:
+          - if:
+              condition:
+                lambda: return (int32_t) (id(edit_until) - millis()) > 0;
+              then:
+                - script.execute: toggle_edit
+      # Hold for about 5 seconds: buzzer on or off (or, while editing, finish editing)
+      - min_length: 4s
+        max_length: 10s
+        then:
+          - if:
+              condition:
+                lambda: return (int32_t) (id(edit_until) - millis()) > 0;
+              then:
+                - script.execute: toggle_edit
+              else:
+                - if:
+                    condition:
+                      lambda: return (int32_t) (id(press_ignore_until) - millis()) <= 0;
+                    then:
+                      - switch.toggle: sound_on
 
-  # Button B, on the right side (G39): a press turns the buzzer on or off; hold it for one
-  # to five seconds to turn the screen 180°. A press while the screen is dark only wakes it.
+  # Button B, on the right side (G39): a press turns the buzzer on or off (while editing a
+  # profile it takes 5 °C off instead); hold it for one to five seconds to turn the screen
+  # 180°. A press while the screen is dark only wakes it.
   - platform: gpio
     id: side_button
     internal: true
@@ -148,7 +189,12 @@ binary_sensor:
         then:
           - if:
               condition:
-                lambda: return !id(side_wake_press);
+                lambda: return !id(side_wake_press) && (int32_t) (id(edit_until) - millis()) > 0;
+              then:
+                - lambda: id(edit_step).execute(-dabwrong::PROFILE_STEP);
+          - if:
+              condition:
+                lambda: return !id(side_wake_press) && (int32_t) (id(edit_until) - millis()) <= 0;
               then:
                 - switch.toggle: sound_on
                 - lambda: |-
@@ -866,7 +912,7 @@ display:
         it.printf(cx, 90, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
                   dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
         it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Tap +5");
-        it.print(cx, 172, id(font_small), c_muted, TextAlign::CENTER, "Double-tap -5");
+        it.print(cx, 172, id(font_small), c_muted, TextAlign::CENTER, "Side button -5");
         it.print(cx, 210, id(font_small), c_muted, TextAlign::CENTER, "Hold to finish");
         return;
       }

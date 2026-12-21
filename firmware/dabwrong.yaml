@@ -222,6 +222,9 @@ globals:
   - id: profile_beep_playing   # the sound playing is a profile beep (see play_sound)
     type: bool
     initial_value: 'false'
+  - id: profile_beep_ms        # millis() when that profile beep started
+    type: uint32_t
+    initial_value: '0'
   - id: surface_c          # latest emissivity-corrected surface temperature
     type: float
     initial_value: 'NAN'
@@ -938,8 +941,9 @@ script:
   # volume sets how loud. Something you pressed plays at once; a background sound (heating,
   # cooled past target) doesn't cut off an alert that's still playing.
   #
-  # Two profile beeps in a row (a double click moves on two profiles) play one after the
-  # other: before, the second cut the first off as it started, so only one was heard.
+  # Profile beeps: a new one cuts off the one playing, so fast presses each sound at once,
+  # except when two come in the same instant (a double click on the Atoms moves on two
+  # profiles at once): then the second waits for the first, so both are heard.
   - id: play_sound
     mode: queued
     max_runs: 10
@@ -950,7 +954,8 @@ script:
           condition:
             lambda: |-
               const bool beep = sound == "low" || sound == "medium" || sound == "high";
-              return !beep || !id(profile_beep_playing) || !id(beeper).is_playing();
+              return !beep || !id(profile_beep_playing) || !id(beeper).is_playing() ||
+                     millis() - id(profile_beep_ms) > 40;
           timeout: 300ms
       - lambda: |-
           struct Tune { const char *name; int rank; const char *rtttl; };
@@ -990,6 +995,7 @@ script:
           }
           playing_rank = tune->rank;
           id(profile_beep_playing) = sound == "low" || sound == "medium" || sound == "high";
+          id(profile_beep_ms) = millis();
           id(beeper).play(tune->rtttl);
   # ---------- Sensor reset ----------
   # Now and then the MLX90614 stops answering (it no longer acknowledges its address) and
