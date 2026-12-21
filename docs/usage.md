@@ -29,9 +29,9 @@ Press the whole face of the Atom Matrix.
 
 - **Single click:** picks the next temperature profile: Low, then Medium, then High, then Low again. Its temperature shows at once and scrolls across the grid (about a second), then 1, 2 or 3 dots across the middle row show which profile it is for 2 more seconds. Low is green, Medium orange and High red. The buzzer pips the same number of times.
 - **Double click:** starts the profile on show, or the last one you picked. Its temperature becomes your Target temperature, the dots flash and the buzzer chirps.
-- **Hold 1 to 3 seconds:** edits the profile on show. Its temperature keeps showing in its colour. Tap to add 5 °C, double-tap to take 5 °C off, and hold again to finish (or leave it 20 seconds). The new temperature is saved straight away, the same as changing the setting in Home Assistant. It doesn't change your Target temperature until you start the profile.
+- **Hold 1 to 3 seconds:** edits the profile on show. Its temperature keeps showing in its colour. Tap to add 5 °C, double-tap to take 5 °C off, and hold again for a second or more to finish (or leave it 20 seconds). The new temperature is saved straight away, the same as changing the setting in Home Assistant. It doesn't change your Target temperature until you start the profile.
 - **Single click during an alert:** stops the ready flash, the dunk flash and the buzzer, and leaves the profile alone.
-- **Hold about 5 seconds:** turns the buzzer on or off.
+- **Hold about 5 seconds:** turns the buzzer on or off (while editing, it finishes editing instead).
 
 | Profile | Starts at | Setting in Home Assistant |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Press the whole face of the Atom Matrix.
 
 Change the three temperatures on the device (hold the button) or in Home Assistant (on the device page under Configuration) to suit your banger and your calibration. The ready window and alerts stay as you set them. Starting a profile is the same as typing its temperature into Target temperature, so Home Assistant and the dashboard follow it.
 
-On the M5StickC Plus, button A (the big one under the screen) does all of this. Button B on the side turns the buzzer on or off straight away, and the screen shows Muted along the bottom while it's off.
+On the M5StickC Plus, button A (the big one under the screen) does all of this. Button B on the side turns the buzzer on or off straight away, and the screen shows Muted along the bottom while it's off. Hold button B for one to five seconds to turn the screen 180°, so it reads the right way up when the stick is mounted upside down; it stays that way after a restart. Flip screen in Home Assistant does the same.
 
 A single click waits a moment before it acts, to tell it apart from a double click. The profile dots need LED alerts on; the pips need the buzzer.
 
