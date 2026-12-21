@@ -16,6 +16,7 @@
 - Per-banger calibration profiles, chosen from Home Assistant.
 - Cool-down curves in Home Assistant. (Session history is done: see the session log in docs/home-assistant.md.)
 - A small aiming LED like competitor devices have.
+- Read past 280 °C: swap the GY-906 board's DCI chip for an MLX90614ESF-BCI (same 5° view, reads to 380 °C), so DabWrong can follow a banger cooling down from 300 °C or more. Steps are in the [build guide](docs/build-guide.md#upgrade-swap-in-a-bci-chip). Planned, not done yet.
 
 ## Open questions
 
