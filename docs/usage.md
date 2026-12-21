@@ -42,7 +42,7 @@ Change the three temperatures on the device (hold the button) or in Home Assista
 
 On the M5StickC Plus, button A (the big one under the screen) does all of this. Button B on the side turns the buzzer on or off straight away, and the screen shows Muted along the bottom while it's off. Hold button B for one to five seconds to turn the screen 180°, so it reads the right way up when the stick is mounted upside down; it stays that way after a restart. Flip screen in Home Assistant does the same.
 
-While you calibrate, the StickC says "Steady" near the bottom of the screen once the reading has held within 3 °C for 30 seconds, which is the moment to take a point. "Sensor warm" blinks there when the sensor chip itself is above 40 °C or warming quickly, when readings drift; give it a few minutes away from the heat.
+While you calibrate, the StickC says "Steady" near the bottom of the screen once the reading has held within 3 °C for 30 seconds, which is the moment to take a point.
 
 A single click waits a moment before it acts, to tell it apart from a double tap in edit mode. The profile dots need LED alerts on; the pips need the buzzer.
 

@@ -36,11 +36,6 @@ substitutions:
   # this many seconds, so a calibration point can be taken
   steady_seconds: "30"
   steady_band: "3.0"
-  # Sensor running warm: the chip's own temperature above this, or rising faster than
-  # head_rise °C a minute. The MLX90614's medical accuracy is specified up to 40 °C, and a
-  # head that's warming fast reads off while heat spreads unevenly across it.
-  head_warm: "40"
-  head_rise: "1.0"
 
 packages:
   dabwrong: !include dabwrong.yaml
@@ -102,13 +97,6 @@ binary_sensor:
     id: reading_steady
     name: Reading steady
     icon: mdi:target
-    entity_category: diagnostic
-
-  # The sensor chip is warmer than head_warm, or warming faster than head_rise °C a minute
-  - platform: template
-    id: head_warm_flag
-    name: Sensor running warm
-    device_class: heat
     entity_category: diagnostic
 
   # Button A, the big button under the screen (G37). A press while the screen is dark
@@ -333,7 +321,7 @@ button:
           axp->write_byte(0x32, v | 0x80);   // AXP192: all outputs off
 
 sensor:
-  # How fast the sensor chip's own temperature is changing, over the last 30 seconds
+  # How fast the sensor head's own temperature is changing, over the last 30 seconds
   - platform: template
     id: head_rate
     name: Sensor head warming rate
@@ -368,7 +356,7 @@ sensor:
     update_interval: never
 
 interval:
-  # Reading steady and Sensor running warm, once a second
+  # Reading steady and the sensor head's warming rate, once a second
   - interval: 1s
     then:
       - lambda: |-
@@ -392,7 +380,7 @@ interval:
           if (!id(reading_steady).has_state() || id(reading_steady).state != steady)
             id(reading_steady).publish_state(steady);
 
-          // The chip's own temperature: how warm, and how fast it's rising
+          // How fast the sensor head (the MLX90614 itself, on the end of the wire) is warming
           static float head_then = NAN;
           static uint32_t head_then_ms = 0;
           const float head = id(head_temp).state;
@@ -404,11 +392,6 @@ interval:
             head_then_ms = now;
             id(head_rate).publish_state(rate);
           }
-          const float rate = id(head_rate).state;
-          const bool warm = (!std::isnan(head) && head > ${head_warm})
-              || (!std::isnan(rate) && rate > ${head_rise});
-          if (!id(head_warm_flag).has_state() || id(head_warm_flag).state != warm)
-            id(head_warm_flag).publish_state(warm);
 
   # Screen timeout: heat, an alert, a profile on show or demo mode keep the screen on
   - interval: 1s
@@ -475,7 +458,7 @@ font:
       weight: 600
     id: font_small
     size: 14
-    glyphs: " %+-.0123456789°±BCDHMRSTUabcdefghiklmnoprstuwy"
+    glyphs: " %+-.0123456789°±BCDHMRSTUabcdefghiklmnoprstuy"
 
 display:
   - platform: mipi_spi
@@ -574,26 +557,37 @@ display:
       if (have_t && z > 0 && id(trend) > ${trend_band}) label = "HEATING";
       else if (have_t && z > 0 && id(trend) < -${trend_band}) label = "COOLING";
 
-      // The whole screen fades with the temperature: green when cold, yellow at the target,
-      // red when hot
+      // A glass filling up: green rises from the bottom as it heats and reaches the top at
+      // the target. Hotter than that, the full glass turns orange, then red at 60 °C over.
+      // As it cools it goes back to green, then drains below the target.
       auto mix = [](Color a, Color b, float f) {
         f = std::min(std::max(f, 0.0f), 1.0f);
         return Color(a.r + (int) lroundf((b.r - a.r) * f), a.g + (int) lroundf((b.g - a.g) * f),
                      a.b + (int) lroundf((b.b - a.b) * f));
       };
-      const Color g_cold(0x12, 0xA0, 0x40), g_target(0xE8, 0xC4, 0x00), g_hot(0xD2, 0x1C, 0x12);
+      const Color g_fill(0x12, 0xA0, 0x40), g_warm(0xE6, 0x9A, 0x00), g_hot(0xD2, 0x1C, 0x12);
       const float lo = ${idle_below};
-      Color bg = g_cold;
-      if (have_t && t > lo) {
-        if (t <= target) bg = mix(g_cold, g_target, (t - lo) / std::max(target - lo, 1.0f));
-        else bg = mix(g_target, g_hot, (t - target) / 60.0f);   // full red 60 °C over the target
+      const int H = 240;
+      float level = 0;
+      Color fill = g_fill;
+      if (have_t) {
+        level = std::min(std::max((t - lo) / std::max(target - lo, 1.0f), 0.0f), 1.0f);
+        if (t > target) {
+          const float f = (t - target) / 60.0f;
+          fill = f < 0.5f ? mix(g_fill, g_warm, f * 2.0f) : mix(g_warm, g_hot, (f - 0.5f) * 2.0f);
+        }
       }
-      // Ready: the screen flashes white and black for a while after the alert
+      // Ready: the full glass flashes white and black for a while after the alert
       const bool flashing = z == 2 && (int32_t) (id(flash_until) - now) > 0;
-      if (flashing) bg = blink ? c_white : c_black;
-      it.fill(bg);
-      // Black writing on light colours, white on dark ones
-      const bool light = (bg.r * 299 + bg.g * 587 + bg.b * 114) > 150000;
+      if (flashing) {
+        level = 1;
+        fill = blink ? c_white : c_black;
+      }
+      it.fill(c_black);
+      const int h = (int) lroundf(level * H);
+      if (h > 0) it.filled_rectangle(0, H - h, W, h, fill);
+      // White writing, or black on a full glass in a light colour
+      const bool light = h >= H && (fill.r * 299 + fill.g * 587 + fill.b * 114) > 150000;
       const Color ink = light ? c_black : c_white;
 
       // State, small at the top, and the Home Assistant link dot in the corner
@@ -628,6 +622,5 @@ display:
       }
       if (!id(sound_on).state) it.print(W - 10, 226, id(font_small), ink, TextAlign::CENTER_RIGHT, "Muted");
 
-      // Calibration help: "Steady" once the reading has held still, or a warm-sensor note
+      // Calibration help: "Steady" once the reading has held still
       if (have_t && id(reading_steady).state) it.print(cx, 188, id(font_small), ink, TextAlign::CENTER, "Steady");
-      else if (id(head_warm_flag).state && blink) it.print(cx, 188, id(font_small), ink, TextAlign::CENTER, "Sensor warm");
