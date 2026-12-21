@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dashboard: a Profile tile in Target and profiles shows the profile the device's button has picked, and picking one there sets the target too (firmware with the Profile select).
 - Dashboard: with firmware that has them, the Calibrate page shows Still settling or Steady and Capture waits for a steady reading, and the main page and Calibrate page warn when the sensor chip is running warm. The Device section shows the sensor chip's temperature and how fast it's warming.
 - The dashboard's sensor-limit warning and its note on a target the sensor can't reach now work out the limit from the device's emissivity, gain and offset (about 285 °C at a GY-906-DCI's usual gain, about 370 °C with its gain lowered), and no longer suggest swapping the sensor. Calibration messages no longer assume a 275 °C ceiling.
 - Neater dashboard: the main page now runs in the order you use it (Now, Target and profiles, Alerts, Device, Last hour, Sessions), and calibration has its own Calibrate page, opened from the Device section, with the live readings, steps, Reference and Capture rows, the result and the settings it changes on one phone screen.

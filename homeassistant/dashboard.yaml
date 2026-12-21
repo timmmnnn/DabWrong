@@ -193,6 +193,23 @@ views:
                 style: buttons
             grid_options:
               columns: 12
+          # Newer firmware: which profile the device's button has picked. Picking one here
+          # sets the target too, the same as the button.
+          - type: tile
+            entity: select.dabwrong_profile
+            name: Profile
+            icon: mdi:numeric
+            features:
+              - type: select-options
+                style: buttons
+            visibility:
+              - condition: state
+                entity: select.dabwrong_profile
+                state_not:
+                  - unavailable
+                  - unknown
+            grid_options:
+              columns: 12
           # A target the sensor can't reach would never alert. Raise "above" to about 360
           # if you've lowered the sensor chip's gain.
           - type: markdown
