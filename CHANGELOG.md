@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dashboard: Hold at target before ready is now a tile in Target and profiles, and the Device section has a Battery saving group for the StickC Plus (Dim screen after, Power off when idle, Wi-Fi power saving, Slow CPU, Sleep screen panel and Slower readings when the screen is off, and the battery and USB draw). Both hide on boards or firmware without them.
 - StickC Plus screen layouts: a short press of the power button on the left now moves to the next of five layouts, and a new Screen layout select in Home Assistant does the same; the choice is kept after a restart. Glass is the filling glass as before. Ring is a gauge round the big temperature that fills from green to red up to a tick at the target. Graph shows the last two minutes, one reading a second, with the ready window as a green band and the target as a dashed line. Glass minimal and Ring minimal show only the colours and the temperature, with no state, countdown, battery or Muted line, and still flash when it's ready. The layout's name shows at the top for a moment after it changes. A press while the screen is dark only wakes it, and holding the button about 4 seconds still turns the StickC off. The README has a picture of the layouts.
 - StickC Plus profiles: the first click of button A now only shows the profile in use, with "Press again to change", and changes nothing. Clicks while it's on show (4 seconds) pick the next profile as before. Clicks that stop an alert, and taps while editing, work as before. The Atom Matrix and AtomS3 are unchanged.
 ## 0.4.0 (2026-12-21)

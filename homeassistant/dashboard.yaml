@@ -241,6 +241,21 @@ views:
                 style: buttons
             grid_options:
               columns: 12
+          # Hold at target: how long the reading stays in the ready window before it
+          # counts as Ready and the alert sounds (firmware with Hold at target)
+          - type: tile
+            entity: number.dabwrong_hold_at_target_before_ready
+            name: Hold at target before ready
+            icon: mdi:timer-check-outline
+            features:
+              - type: numeric-input
+                style: buttons
+            visibility:
+              - condition: state
+                entity: number.dabwrong_hold_at_target_before_ready
+                state_not: unavailable
+            grid_options:
+              columns: 12
 
       # ---------- 3. Alerts ----------
       - type: grid
@@ -428,6 +443,101 @@ views:
               - condition: state
                 entity: button.dabwrong_power_off
                 state_not: unavailable
+            grid_options:
+              columns: 6
+          # StickC Plus battery saving (see docs/stickc-battery.md); hidden on other boards
+          - type: heading
+            heading: Battery saving
+            heading_style: subtitle
+            icon: mdi:battery-heart-variant
+            visibility:
+              - condition: state
+                entity: number.dabwrong_dim_screen_after
+                state_not: unavailable
+          - type: tile
+            entity: number.dabwrong_dim_screen_after
+            name: Dim screen after (s, 0 never)
+            features:
+              - type: numeric-input
+                style: buttons
+            visibility:
+              - condition: state
+                entity: number.dabwrong_dim_screen_after
+                state_not: unavailable
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.dabwrong_power_off_when_idle
+            name: Power off when idle (min, battery only, 0 never)
+            features:
+              - type: numeric-input
+                style: buttons
+            visibility:
+              - condition: state
+                entity: number.dabwrong_power_off_when_idle
+                state_not: unavailable
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: select.dabwrong_wi_fi_power_saving
+            name: Wi-Fi power saving
+            features:
+              - type: select-options
+            visibility:
+              - condition: state
+                entity: select.dabwrong_wi_fi_power_saving
+                state_not: unavailable
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.dabwrong_slow_cpu_while_screen_is_off
+            name: Slow CPU when screen off
+            features:
+              - type: toggle
+            visibility:
+              - condition: state
+                entity: switch.dabwrong_slow_cpu_while_screen_is_off
+                state_not: unavailable
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.dabwrong_sleep_screen_panel_when_off
+            name: Sleep screen panel when off
+            features:
+              - type: toggle
+            visibility:
+              - condition: state
+                entity: switch.dabwrong_sleep_screen_panel_when_off
+                state_not: unavailable
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.dabwrong_slower_readings_while_screen_is_off
+            name: Slower readings when screen off
+            features:
+              - type: toggle
+            visibility:
+              - condition: state
+                entity: switch.dabwrong_slower_readings_while_screen_is_off
+                state_not: unavailable
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: sensor.dabwrong_battery_current
+            name: Battery draw
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_battery_current
+                state_not: [unavailable, unknown]
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.dabwrong_usb_current
+            name: USB draw
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_usb_current
+                state_not: [unavailable, unknown]
             grid_options:
               columns: 6
           - type: tile
