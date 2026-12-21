@@ -142,7 +142,7 @@ inline float correct_emissivity(float x, float e, float ambient) {
 // it gets. A real banger never holds that still, so a reading that's hot and doesn't move
 // by more than LIMIT_STILL_C for LIMIT_STILL_READS readings in a row counts as the
 // sensor's limit: the true temperature is that or more.
-inline constexpr float LIMIT_FLOOR_C = 200;    // only hotter readings can be the limit
+inline constexpr float LIMIT_FLOOR_C = 270;    // the ADC flat-lines near 280 °C raw at any gain
 inline constexpr float LIMIT_STILL_C = 0.015f; // under one 0.02 °C step: only a flat-lined reading
 inline constexpr int LIMIT_STILL_READS = 8;    // 2 seconds at 4 readings a second
 
