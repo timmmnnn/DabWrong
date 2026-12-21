@@ -9,12 +9,16 @@ on:
     paths:
       - "hardware/housing/*.scad"
       - "hardware/housing/stl/**"
+      - "hardware/housing/stickc-stand/*.scad"
+      - "hardware/housing/stickc-stand/stl/**"
       - "tools/housing/**"
       - ".github/workflows/housing.yml"
   pull_request:
     paths:
       - "hardware/housing/*.scad"
       - "hardware/housing/stl/**"
+      - "hardware/housing/stickc-stand/*.scad"
+      - "hardware/housing/stickc-stand/stl/**"
       - "tools/housing/**"
       - ".github/workflows/housing.yml"
   workflow_dispatch:
@@ -49,6 +53,12 @@ jobs:
           OUT: ${{ runner.temp }}/stl
           COMPARE: hardware/housing/stl
         run: tools/housing/export.sh
+
+      - name: Render and check the StickC stand
+        env:
+          OUT: ${{ runner.temp }}/stl
+          COMPARE: hardware/housing/stickc-stand/stl
+        run: tools/housing/export_stickc_stand.sh
 
       - name: Upload the STLs
         if: always()
