@@ -248,8 +248,9 @@ The [build guide](docs/build-guide.md) walks through each step, from the parts l
 | | Version | Goal |
 | --- | --- | --- |
 | ✓ | 0.1 | Firmware, docs and Home Assistant setup |
-| ◐ | 0.2 to 0.5 | First build, calibration and the printed housing (modelled, not printed) |
-| ○ | 0.6 | Optional battery for a cordless unit |
+| ✓ | 0.2 | First build: an Atom Matrix and a StickC Plus reading a real banger |
+| ◐ | 0.3 to 0.5 | Calibration (started) and the printed housing and stand (modelled, not printed) |
+| ◐ | 0.6 | Battery: built into the StickC Plus, still an idea for the Atom boards |
 | ○ | 1.0 | A repeatable build with tested defaults |
 
 The full plan and open questions are in [ROADMAP.md](ROADMAP.md). Ideas and build reports are welcome as [issues](https://github.com/timmmnnn/DabWrong/issues/new/choose), and [CONTRIBUTING.md](CONTRIBUTING.md) explains how to check a change and open a pull request.

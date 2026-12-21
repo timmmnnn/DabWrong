@@ -14,6 +14,7 @@
 - AtomS3 screen layouts: the AtomS3 gets the StickC Plus's Glass and Ring layouts and their minimal versions, picked with a new Screen layout select in Home Assistant and kept after a restart. Glass fills up as it heats, fading from green through amber to red, and is full at the target. Ring is a gauge round the big temperature with the target line in the gap at the bottom. Both show Ready in, Sensor hot, demo mode and Steady as the StickC does, and flash white and black when it's ready. The old screen stays as the Classic layout. New installs start on Glass. The README has a picture of the layouts.
 - AtomS3 profiles: the first click now only shows the profile in use, with "Press again to change", and clicks while it's on show pick the next profile, as on the StickC Plus. The edit screen now fits its hints on three lines (Tap +5, Double-tap -5, Hold to finish).
 - Fixed: the AtomS3 screen left out every letter d, so "Ready in" and "Double-tap" printed with gaps. Its fonts now carry every letter the screen uses.
+- Roadmap brought up to date with 21 December 2026: the first builds, calibration and battery milestones, what was done that day and what has been tried on hardware, the planned BCI sensor and StickC auto-flip, the open work, and new ideas. The README's roadmap table matches.
 ## 0.4.0 (2026-12-21)
 
 Adds the M5StickC Plus. The install page gets an Install on StickC Plus button, and a StickC installed from it is offered updates in Home Assistant from this release on.
