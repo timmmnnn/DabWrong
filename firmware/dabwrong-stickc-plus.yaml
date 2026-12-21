@@ -6,7 +6,7 @@
 # Everything else comes from dabwrong.yaml: the sensor maths, the ready logic, the dunk
 # alarm and every Home Assistant setting. The device has the same name and entities, so
 # the dashboard and automation in homeassistant/ work with any board.
-# Keep this file next to dabwrong.yaml, dabwrong_logic.h and stickc_axp192.h
+# Keep this file next to dabwrong.yaml and dabwrong_logic.h
 # (in Home Assistant: all in /config/esphome/).
 # Checked with ESPHome 2026.11.3.
 #
@@ -31,8 +31,6 @@ packages:
   dabwrong: !include dabwrong.yaml
 
 esphome:
-  includes:
-    - stickc_axp192.h
   on_boot:
     # Same as dabwrong.yaml: start in Idle and light the screen
     - priority: -100
@@ -41,10 +39,27 @@ esphome:
             id: state_text
             state: "Idle"
         - script.execute: update_led
-    # Power up the screen and the Grove port's 5 V before the screen starts
+    # Power up the screen and the Grove port's 5 V before the screen starts.
+    # ESPHome has no AXP192 component, so the registers are set here; the values follow
+    # M5Stack's own M5StickCPlus library (AXP192::begin).
     - priority: 900
       then:
-        - lambda: stickc::axp_begin(id(bus_internal));
+        - lambda: |-
+            auto *axp = new i2c::I2CDevice();
+            axp->set_i2c_bus(id(bus_internal));
+            axp->set_i2c_address(0x34);
+            id(axp192) = axp;
+            uint8_t on = 0;
+            axp->read_byte(0x12, &on);
+            axp->write_byte(0x28, 0xCC);        // LDO2 (backlight) and LDO3 (screen) at 3.0 V
+            axp->write_byte(0x82, 0xFF);        // all ADCs on, for the battery readings
+            axp->write_byte(0x33, 0xC0);        // charge the battery to 4.2 V at 100 mA
+            axp->write_byte(0x12, on | 0x4D);   // EXTEN (Grove 5 V), LDO2, LDO3 and DCDC1 on
+            axp->write_byte(0x36, 0x0C);        // power key: 128 ms on, 4 s off
+            axp->write_byte(0x30, 0x80);        // no VBUS hold limit
+            axp->write_byte(0x39, 0xFC);        // battery temperature protection
+            axp->write_byte(0x35, 0xA2);        // charge the clock's backup cell
+            axp->write_byte(0x32, 0x46);        // battery detection on
 
 esp32:
   board: m5stick-c   # ESP32-PICO-D4
@@ -58,7 +73,7 @@ i2c:
     sda: GPIO32
     scl: GPIO33
     frequency: 100kHz   # MLX90614 SMBus max is 100 kHz
-  # Inside the stick: the AXP192 power chip (screen power, battery, 5 V Grove output)
+  # Inside the stick: the AXP192 power chip (address 0x34: screen power, battery, Grove 5 V)
   - id: bus_internal
     sda: GPIO21
     scl: GPIO22
@@ -108,12 +123,25 @@ light:
     restore_mode: ALWAYS_OFF
 
 output:
-  # The backlight runs off the AXP192's LDO2, not a GPIO
+  # The backlight runs off the AXP192's LDO2, not a GPIO: off, or 2.5 V (dim) to
+  # 3.0 V (full, M5Stack's own maximum for this screen) in 0.1 V steps
   - platform: template
     id: backlight_out
     type: float
     write_action:
-      - lambda: stickc::set_backlight(state);
+      - lambda: |-
+          auto *axp = id(axp192);
+          if (axp == nullptr) return;
+          uint8_t on = 0, volts = 0;
+          axp->read_byte(0x12, &on);
+          if (!(state > 0.0f)) {
+            axp->write_byte(0x12, on & ~0x04);
+            return;
+          }
+          const int step = 7 + (int) lroundf(std::min(state, 1.0f) * 5.0f);   // 1.8 V + 0.1 V a step
+          axp->read_byte(0x28, &volts);
+          axp->write_byte(0x28, (volts & 0x0F) | (step << 4));
+          axp->write_byte(0x12, on | 0x04);
 
 script:
   # Same id as the Matrix version, so the LED alerts switch and the LED brightness
@@ -145,6 +173,9 @@ globals:
   - id: toast_until        # millis() until which the screen shows "SOUND ON" or "SOUND OFF"
     type: uint32_t
     initial_value: '0'
+  - id: axp192             # the power chip on the internal bus, set up at boot
+    type: i2c::I2CDevice *
+    initial_value: 'nullptr'
 
 sensor:
   # Two I2C buses here, so name the sensor's
@@ -183,10 +214,19 @@ interval:
   - interval: 30s
     then:
       - lambda: |-
-          const float v = stickc::battery_volts();
+          auto *axp = id(axp192);
+          if (axp == nullptr) return;
+          uint8_t hi = 0, lo = 0, status = 0;
+          axp->read_byte(0x78, &hi);
+          axp->read_byte(0x79, &lo);
+          axp->read_byte(0x01, &status);
+          float v = (((uint16_t) hi << 4) | (lo & 0x0F)) * 0.0011f;   // 1.1 mV a step
+          if (v < 0.5f) v = NAN;
+          // A rough level from the voltage: 3.3 V empty, 4.1 V full
+          const float pct = std::min(std::max((v - 3.3f) / 0.8f, 0.0f), 1.0f) * 100.0f;
           id(battery_voltage).publish_state(v);
-          id(battery_level).publish_state(stickc::battery_percent(v));
-          id(charging).publish_state(stickc::charging());
+          id(battery_level).publish_state(std::isnan(v) ? NAN : pct);
+          id(charging).publish_state((status & 0x40) != 0);
 
 # ---------- Screen: 135 x 240 ST7789V2 ----------
 spi:

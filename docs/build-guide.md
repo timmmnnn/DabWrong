@@ -125,7 +125,7 @@ The browser installer is for the Atom Matrix only, so the AtomS3 is flashed from
 
 Once a release includes it, the install page has its own **Install on StickC Plus** button: use that one, not the Atom button, because the StickC has the same chip as the Atom Matrix. To build it yourself:
 
-1. Put [firmware/dabwrong-stickc-plus.yaml](../firmware/dabwrong-stickc-plus.yaml), [firmware/dabwrong.yaml](../firmware/dabwrong.yaml), [firmware/dabwrong_logic.h](../firmware/dabwrong_logic.h) **and** [firmware/stickc_axp192.h](../firmware/stickc_axp192.h) side by side in your ESPHome folder.
+1. Put [firmware/dabwrong-stickc-plus.yaml](../firmware/dabwrong-stickc-plus.yaml), [firmware/dabwrong.yaml](../firmware/dabwrong.yaml) **and** [firmware/dabwrong_logic.h](../firmware/dabwrong_logic.h) side by side in your ESPHome folder.
 2. Add the same three secrets as above.
 3. Install over USB-C:
 
