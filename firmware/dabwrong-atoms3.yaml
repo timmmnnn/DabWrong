@@ -11,11 +11,20 @@
 # On this board the Matrix entities mean:
 #   LED alerts      screen on or off
 #   LED brightness  screen brightness
-# Button profiles work as on the Matrix: the screen shows the profile's name and temperature.
+# The button: the first click only shows the profile in use ("Press again to change");
+#   clicks while it's on show pick the next profile and make it the target, as on the
+#   StickC Plus. Holds, taps while editing and clicks that stop an alert work as on the Matrix.
+# Screen layout (an extra entity only the AtomS3 and StickC Plus have; kept after a restart):
+#   Glass           fills up to the target, fading green to amber to red
+#   Ring            a gauge round the temperature that fills up to the target
+#   Glass minimal, Ring minimal   only the colours and the temperature
+#   Classic         the state in a coloured band, the temperature, the target and a gauge
 # In Demo mode the line under the temperature reads "Demo  target ..." in cyan.
 
 substitutions:
   buzzer_pin: GPIO5     # optional passive buzzer on the header, between G5 and GND
+  sensor_sda: "2"       # the Grove port (used by the bus below and the sensor reset)
+  sensor_scl: "1"
 
 packages:
   dabwrong: !include dabwrong.yaml
@@ -28,8 +37,8 @@ esp32:
 # ---------- Hardware: M5Stack AtomS3 ----------
 # Grove port: yellow G2 = SDA, white G1 = SCL. If the sensor isn't found, swap these two.
 i2c:
-  sda: GPIO2
-  scl: GPIO1
+  sda: GPIO${sensor_sda}
+  scl: GPIO${sensor_scl}
 
 # The front of the AtomS3 is the button (G41)
 binary_sensor:
@@ -85,6 +94,65 @@ script:
                 else:
                   - light.turn_off: backlight
 
+  # The button on this board: the first click shows the profile in use and changes
+  # nothing ("Press again to change"); clicks while it's on show move to the next profile.
+  # Otherwise the same as dabwrong.yaml (and the same as button A on the StickC Plus).
+  - id: !remove button_click
+  - id: button_click
+    mode: queued
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          if ((int32_t) (id(press_ignore_until) - now) > 0) return;
+          if ((int32_t) (id(edit_until) - now) > 0) {
+            id(edit_step).execute(dabwrong::PROFILE_STEP);
+            return;
+          }
+          const bool ready_flash = (int32_t) (id(flash_until) - now) > 0;
+          const bool dunk_flash = (int32_t) (id(dunk_until) - now) > 0;
+          if (dabwrong::click_silences(ready_flash, dunk_flash)) {
+            id(flash_until) = 0;
+            id(dunk_until) = 0;
+            id(beeper).stop();
+            return;
+          }
+          if (id(profile_sel) >= 0 && (int32_t) (id(profile_until) - now) <= 0) {
+            id(profile_picked_ms) = now - 600000;   // no scrolling, just the profile
+            id(profile_until) = now + 4000;
+            id(peek_until) = id(profile_until);
+            id(play_sound).execute(std::string("peek"));
+            return;
+          }
+          id(select_profile).execute(dabwrong::next_profile(id(profile_sel)));
+
+globals:
+  - id: peek_until         # the first click: the profile on show until then
+    type: uint32_t
+    initial_value: '0'
+  - id: layout_name_until  # millis() until which the screen names the new layout
+    type: uint32_t
+    initial_value: '0'
+
+select:
+  # Which screen layout to show. There's no spare button gesture on this board, so it's
+  # picked in Home Assistant.
+  - platform: template
+    id: screen_layout
+    name: Screen layout
+    icon: mdi:view-carousel-outline
+    options:
+      - Glass
+      - Glass minimal
+      - Ring
+      - Ring minimal
+      - Classic
+    initial_option: Glass
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    on_value:
+      - lambda: id(layout_name_until) = millis() + 1200;
+
 # ---------- Screen: 128 x 128 GC9107 ----------
 spi:
   clk_pin: GPIO17
@@ -106,7 +174,7 @@ font:
       weight: 800
     id: font_state
     size: 13
-    glyphs: " ABCDEGHIKLMNORSTUWY"
+    glyphs: " ABCDEGHIKLMNOPRSTUWY"
 
   - file:
       type: gfonts
@@ -114,7 +182,7 @@ font:
       weight: 600
     id: font_small
     size: 13
-    glyphs: " +,0123456789-.°±CDHORSTabceghiklmnoprstuy"
+    glyphs: " +,-.0123456789°±CDHOPRSTabcdefghiklmnoprstuy"
 
 display:
   - platform: mipi_spi
@@ -134,6 +202,7 @@ display:
       const Color c_cyan(0x00, 0xC8, 0xFF);
       const Color c_purple(0xB4, 0x00, 0xFF);
 
+      const int W = 128, H = 128, cx = 64;
       const uint32_t now = millis();
       const bool blink = ((now / 250) % 2) == 0;
       const int z = id(zone);
@@ -151,8 +220,19 @@ display:
         const Color bg = blink ? c_cyan : c_black;
         const Color fg = blink ? c_black : c_cyan;
         it.fill(bg);
-        it.print(64, 36, id(font_state), fg, TextAlign::CENTER, "DUNK TIME");
-        if (have_t) it.printf(64, 76, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        it.print(cx, 36, id(font_state), fg, TextAlign::CENTER, "DUNK TIME");
+        if (have_t) it.printf(cx, 76, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        return;
+      }
+
+      // Heat soak coach: soaked long enough, so the whole screen flashes purple until it cools
+      if (id(soak_phase) == dabwrong::SOAK_STOP) {
+        const Color bg = blink ? c_purple : c_black;
+        const Color fg = blink ? c_white : c_purple;
+        it.fill(bg);
+        it.print(cx, 22, id(font_state), fg, TextAlign::CENTER, "STOP TORCH");
+        if (have_t) it.printf(cx, 62, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        it.printf(cx, 104, id(font_small), fg, TextAlign::CENTER, "Soaked %d s", id(soak_secs));
         return;
       }
 
@@ -161,11 +241,13 @@ display:
         const int p = dabwrong::profile_to_start(id(profile_sel));
         const auto rgb = dabwrong::profile_rgb(p);
         const Color accent(rgb.r, rgb.g, rgb.b);
-        it.filled_rectangle(0, 0, 128, 26, accent);
-        it.printf(64, 13, id(font_state), c_black, TextAlign::CENTER, "EDIT %s", dabwrong::profile_label(p));
-        it.printf(64, 58, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
+        it.filled_rectangle(0, 0, W, 26, accent);
+        it.printf(cx, 13, id(font_state), c_black, TextAlign::CENTER, "EDIT %s", dabwrong::profile_label(p));
+        it.printf(cx, 52, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
                   dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
-        it.print(64, 89, id(font_small), c_muted, TextAlign::CENTER, "Tap +5, double-tap -5");
+        it.print(cx, 84, id(font_small), c_muted, TextAlign::CENTER, "Tap +5");
+        it.print(cx, 100, id(font_small), c_muted, TextAlign::CENTER, "Double-tap -5");
+        it.print(cx, 116, id(font_small), c_muted, TextAlign::CENTER, "Hold to finish");
         return;
       }
 
@@ -175,83 +257,215 @@ display:
         const int p = dabwrong::profile_to_start(id(profile_sel));
         const auto rgb = dabwrong::profile_rgb(p);
         const Color accent(rgb.r, rgb.g, rgb.b);
-        it.filled_rectangle(0, 0, 128, 26, accent);
-        it.print(64, 13, id(font_state), c_black, TextAlign::CENTER, dabwrong::profile_label(p));
-        it.printf(64, 58, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
+        it.filled_rectangle(0, 0, W, 26, accent);
+        it.print(cx, 13, id(font_state), c_black, TextAlign::CENTER, dabwrong::profile_label(p));
+        it.printf(cx, 54, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
                   dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
-        it.print(64, 89, id(font_small), c_muted, TextAlign::CENTER, "Target set");
+        if (id(peek_until) == id(profile_until)) {
+          // The first click: the profile in use, nothing changed yet
+          it.print(cx, 84, id(font_small), c_white, TextAlign::CENTER, "Press again");
+          it.print(cx, 99, id(font_small), c_white, TextAlign::CENTER, "to change");
+        } else {
+          it.print(cx, 89, id(font_small), c_muted, TextAlign::CENTER, "Target set");
+        }
         for (int i = 0; i < dabwrong::PROFILE_COUNT; i++) {
-          if (i == p) it.filled_circle(52 + i * 12, 112, 4, accent);
-          else it.circle(52 + i * 12, 112, 4, c_muted);
+          if (i == p) it.filled_circle(cx - 12 + i * 12, 117, 4, accent);
+          else it.circle(cx - 12 + i * 12, 117, 4, c_muted);
         }
         return;
       }
 
-      // Pick the words and the colour for the state (dabwrong_logic.h, tested in tests/)
-      const auto st = dabwrong::screen_state(z, t, target, tol, id(trend), ${trend_band}, ${nearly_band},
-                                             (int) id(alert_direction).active_index().value_or(0));
-      const char *label = st.label;
-      const bool dark_band = st.dark_band;   // white text on the blue and red bands
-      Color accent = c_muted;
-      switch (st.accent) {
-        case dabwrong::ACCENT_BLUE: accent = c_blue; break;
-        case dabwrong::ACCENT_GREEN: accent = c_green; break;
-        case dabwrong::ACCENT_AMBER: accent = c_amber; break;
-        case dabwrong::ACCENT_RED: accent = c_red; break;
-        default: break;
-      }
-
-      // Ready: the screen flashes green for a while after the alert, then stays on a green band
+      // Layouts: 0 Glass, 1 Glass minimal, 2 Ring, 3 Ring minimal, 4 Classic.
+      // The minimal ones show only the colours and the temperature (and still flash when ready).
+      const int layout = std::min(std::max((int) id(screen_layout).active_index().value_or(0), 0), 4);
+      const bool minimal = layout == 1 || layout == 3;
+      const bool naming = (int32_t) (id(layout_name_until) - now) > 0;
+      static const char *const layout_names[] = {"GLASS", "GLASS", "RING", "RING", "CLASSIC"};
+      // Ready: the screen flashes for a while after the alert
       const bool flashing = z == 2 && (int32_t) (id(flash_until) - now) > 0;
-      Color ink = c_white;
-      if (flashing && blink) {
-        it.fill(c_green);
-        ink = c_black;
+
+      if (layout == 4) {
+        // ---- Classic: the state in a coloured band, the temperature, the target and a gauge ----
+        // Pick the words and the colour for the state (dabwrong_logic.h, tested in tests/)
+        const auto st = dabwrong::screen_state(z, t, target, tol, id(trend), ${trend_band}, ${nearly_band},
+                                               (int) id(alert_direction).active_index().value_or(0));
+        const char *label = naming ? layout_names[layout] : st.label;
+        if (!naming && have_t && id(soak_phase) == dabwrong::SOAK_SOAKING) label = "SOAKING";   // heat soak coach
+        const bool dark_band = st.dark_band;   // white text on the blue and red bands
+        Color accent = c_muted;
+        switch (st.accent) {
+          case dabwrong::ACCENT_BLUE: accent = c_blue; break;
+          case dabwrong::ACCENT_GREEN: accent = c_green; break;
+          case dabwrong::ACCENT_AMBER: accent = c_amber; break;
+          case dabwrong::ACCENT_RED: accent = c_red; break;
+          default: break;
+        }
+
+        // Ready: the screen flashes green, then stays on a green band
+        Color ink = c_white;
+        if (flashing && blink) {
+          it.fill(c_green);
+          ink = c_black;
+        }
+
+        // State band across the top
+        if (!(flashing && blink)) it.filled_rectangle(0, 0, W, 26, accent);
+        const Color band_ink = dark_band ? c_white : c_black;
+        it.print(cx, 13, id(font_state), (flashing && blink) ? c_black : band_ink, TextAlign::CENTER, label);
+
+        // Home Assistant link: a small dot in the top right corner
+        it.filled_circle(121, 6, 2, id(ha_link).state ? band_ink : c_track);
+
+        // Big live temperature
+        // At the sensor's limit the true temperature is this or hotter: "287+"
+        if (have_t && id(at_limit)) it.printf(cx, 58, id(font_temp), ink, TextAlign::CENTER, "%.0f+", t);
+        else if (have_t) it.printf(cx, 58, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
+        else it.print(cx, 58, id(font_temp), c_muted, TextAlign::CENTER, "--");
+
+        // Target, or a warning when the sensor itself is too hot
+        if (head_hot) {
+          if (blink) it.print(cx, 89, id(font_small), (flashing && blink) ? c_black : c_purple, TextAlign::CENTER, "Sensor hot");
+        } else if (id(soak_phase) == dabwrong::SOAK_SOAKING) {
+          // Heat soak coach: how long it has soaked so far
+          it.printf(cx, 89, id(font_small), ink, TextAlign::CENTER, "Soak %d of %.0f s", id(soak_secs),
+                    id(soak_time).state);
+        } else if (!std::isnan(id(ready_in).state)) {
+          // Cooling after the heat soak: how long until it's ready
+          it.printf(cx, 89, id(font_small), ink, TextAlign::CENTER, "Ready in %.0f s", id(ready_in).state);
+        } else if (id(demo_mode).state) {
+          // Demo mode: say so where the target usually goes, in cyan, so fake readings never pass for real ones
+          it.printf(cx, 89, id(font_small), (flashing && blink) ? c_black : c_cyan, TextAlign::CENTER,
+                    "Demo  target %.0f°", target);
+        } else {
+          it.printf(cx, 89, id(font_small), (flashing && blink) ? c_black : c_muted, TextAlign::CENTER,
+                    "Target %.0f° ±%.0f", target, tol);
+        }
+
+        // Gauge: idle point on the left, far too hot on the right, ready window in green
+        const float lo = ${idle_below};
+        const float hi = target + tol + ${hot_span};
+        const int x0 = 8, x1 = 120, y = 108, h = 8;
+        auto xpos = [&](float v) {
+          float f = (v - lo) / std::max(hi - lo, 1.0f);
+          f = std::min(std::max(f, 0.0f), 1.0f);
+          return x0 + (int) roundf(f * (x1 - x0));
+        };
+        it.filled_rectangle(x0, y, x1 - x0, h, (flashing && blink) ? c_black : c_track);
+        const int w0 = xpos(target - tol), w1 = xpos(target + tol);
+        it.filled_rectangle(w0, y, std::max(w1 - w0, 2), h, (flashing && blink) ? c_black : Color(0x0E, 0x5C, 0x2C));
+        if (have_t && z > 0) {
+          const int xn = xpos(t);
+          it.filled_rectangle(x0, y, std::max(xn - x0, 1), h, (flashing && blink) ? c_black : accent);
+          it.filled_rectangle(xn - 1, y - 4, 3, h + 8, ink);
+        }
+        return;
       }
 
-      // State band across the top
-      if (!(flashing && blink)) it.filled_rectangle(0, 0, 128, 26, accent);
-      const Color band_ink = dark_band ? c_white : c_black;
-      it.print(64, 13, id(font_state), (flashing && blink) ? c_black : band_ink, TextAlign::CENTER, label);
+      // ---- Glass and Ring, as on the StickC Plus ----
+      // Only "HEATING" or "COOLING" at the top of the glass, while it's warm and moving;
+      // nothing otherwise. For a moment after the layout changes, its name instead.
+      const char *label = "";
+      if (have_t && z > 0 && id(trend) > ${trend_band}) label = "HEATING";
+      else if (have_t && z > 0 && id(trend) < -${trend_band}) label = "COOLING";
+      if (have_t && id(soak_phase) == dabwrong::SOAK_SOAKING) label = "SOAKING";   // heat soak coach
+      if (naming) label = layout_names[layout];
+      else if (minimal) label = "";
 
-      // Home Assistant link: a small dot in the top right corner
-      it.filled_circle(121, 6, 2, id(ha_link).state ? band_ink : c_track);
-
-      // Big live temperature
-      // At the sensor's limit the true temperature is this or hotter: "287+"
-      if (have_t && id(at_limit)) it.printf(64, 58, id(font_temp), ink, TextAlign::CENTER, "%.0f+", t);
-      else if (have_t) it.printf(64, 58, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
-      else it.print(64, 58, id(font_temp), c_muted, TextAlign::CENTER, "--");
-
-      // Target, or a warning when the sensor itself is too hot
-      if (head_hot) {
-        if (blink) it.print(64, 89, id(font_small), (flashing && blink) ? c_black : c_purple, TextAlign::CENTER, "Sensor hot");
-      } else if (!std::isnan(id(ready_in).state)) {
-        // Cooling after the heat soak: how long until it's ready
-        it.printf(64, 89, id(font_small), c_white, TextAlign::CENTER, "Ready in %.0f s", id(ready_in).state);
-      } else if (id(demo_mode).state) {
-        // Demo mode: say so where the target usually goes, in cyan, so fake readings never pass for real ones
-        it.printf(64, 89, id(font_small), (flashing && blink) ? c_black : c_cyan, TextAlign::CENTER,
-                  "Demo  target %.0f°", target);
-      } else {
-        it.printf(64, 89, id(font_small), (flashing && blink) ? c_black : c_muted, TextAlign::CENTER,
-                  "Target %.0f° ±%.0f", target, tol);
-      }
-
-      // Gauge: idle point on the left, far too hot on the right, ready window in green
-      const float lo = ${idle_below};
-      const float hi = target + tol + ${hot_span};
-      const int x0 = 8, x1 = 120, y = 108, h = 8;
-      auto xpos = [&](float v) {
-        float f = (v - lo) / std::max(hi - lo, 1.0f);
+      // The fill fades from green through amber to red as it nears the target, and a
+      // reading over the target reddens, all red at 60 °C over.
+      auto mix = [](Color a, Color b, float f) {
         f = std::min(std::max(f, 0.0f), 1.0f);
-        return x0 + (int) roundf(f * (x1 - x0));
+        return Color(a.r + (int) lroundf((b.r - a.r) * f), a.g + (int) lroundf((b.g - a.g) * f),
+                     a.b + (int) lroundf((b.b - a.b) * f));
       };
-      it.filled_rectangle(x0, y, x1 - x0, h, (flashing && blink) ? c_black : c_track);
-      const int w0 = xpos(target - tol), w1 = xpos(target + tol);
-      it.filled_rectangle(w0, y, std::max(w1 - w0, 2), h, (flashing && blink) ? c_black : Color(0x0E, 0x5C, 0x2C));
-      if (have_t && z > 0) {
-        const int xn = xpos(t);
-        it.filled_rectangle(x0, y, std::max(xn - x0, 1), h, (flashing && blink) ? c_black : accent);
-        it.filled_rectangle(xn - 1, y - 4, 3, h + 8, ink);
+      const Color g_fill(0x12, 0xA0, 0x40), g_warm(0xE6, 0x9A, 0x00), g_hot(0xD2, 0x1C, 0x12);
+      const float lo = ${idle_below};
+      const float level = have_t ? std::min(std::max((t - lo) / std::max(target - lo, 1.0f), 0.0f), 1.0f) : 0.0f;
+      const float over = have_t ? std::min(std::max((t - target) / 60.0f, 0.0f), 1.0f) : 0.0f;
+      // The colour at a point along the fill (0 empty, 1 at the target), reddened by over
+      auto shade = [&](float up) {
+        const Color c = up < 0.5f ? mix(g_fill, g_warm, up * 2.0f) : mix(g_warm, g_hot, (up - 0.5f) * 2.0f);
+        return mix(c, g_hot, over);
+      };
+      Color ink = c_white;
+
+      // The line for the target, or a warning, the countdown or demo mode in its place
+      auto target_line = [&](int y, Color col) {
+        if (head_hot) {
+          if (blink) it.print(cx, y, id(font_small), col, TextAlign::CENTER, "Sensor hot");
+        } else if (id(soak_phase) == dabwrong::SOAK_SOAKING) {
+          // Heat soak coach: how long it has soaked so far
+          it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Soak %d of %.0f s", id(soak_secs),
+                    id(soak_time).state);
+        } else if (!std::isnan(id(ready_in).state)) {
+          it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Ready in %.0f s", id(ready_in).state);
+        } else if (id(demo_mode).state) {
+          it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Demo  target %.0f°", target);
+        } else {
+          it.printf(cx, y, id(font_small), col, TextAlign::CENTER, "Target %.0f°", target);
+        }
+      };
+
+      if (layout >= 2) {
+        // ---- Ring: a gauge round the temperature that fills as it nears the target ----
+        // The ring is open at the bottom; the target line sits in the gap.
+        // Minimal: the ring and the number in the middle of the screen, nothing else.
+        const int rcx = cx, rcy = minimal ? 64 : 58, r_out = minimal ? 60 : 56, r_in = minimal ? 49 : 46;
+        const int N = 90;                       // 3° a segment, 270° in all
+        const float a0 = 135.0f * M_PI / 180.0f, sweep = 270.0f * M_PI / 180.0f;
+        const int filled = flashing ? N : (int) lroundf(level * N);
+        for (int i = 0; i < N; i++) {
+          const float s0 = a0 + sweep * i / N, s1 = a0 + sweep * (i + 1) / N;
+          const int ox0 = rcx + lroundf(r_out * cosf(s0)), oy0 = rcy + lroundf(r_out * sinf(s0));
+          const int ox1 = rcx + lroundf(r_out * cosf(s1)), oy1 = rcy + lroundf(r_out * sinf(s1));
+          const int ix0 = rcx + lroundf(r_in * cosf(s0)), iy0 = rcy + lroundf(r_in * sinf(s0));
+          const int ix1 = rcx + lroundf(r_in * cosf(s1)), iy1 = rcy + lroundf(r_in * sinf(s1));
+          Color c = c_track;
+          if (i < filled) c = flashing ? (blink ? c_white : c_track) : shade((i + 0.5f) / N);
+          it.filled_triangle(ox0, oy0, ox1, oy1, ix1, iy1, c);
+          it.filled_triangle(ox0, oy0, ix1, iy1, ix0, iy0, c);
+        }
+        // The target: a white tick at the end of the ring
+        {
+          const float e = a0 + sweep;
+          it.line(rcx + lroundf((r_in - 3) * cosf(e)), rcy + lroundf((r_in - 3) * sinf(e)),
+                  rcx + lroundf((r_out + 3) * cosf(e)), rcy + lroundf((r_out + 3) * sinf(e)), c_white);
+        }
+        if (!minimal && id(ha_link).state) it.filled_circle(121, 6, 2, ink);
+        // Big number in the middle, with no degree sign so 300+ fits inside the ring
+        const Color num = flashing && !blink ? c_green : ink;
+        const int ny = minimal ? rcy : rcy - 4;
+        if (have_t && id(at_limit)) it.printf(rcx, ny, id(font_temp), num, TextAlign::CENTER, "%.0f+", t);
+        else if (have_t) it.printf(rcx, ny, id(font_temp), num, TextAlign::CENTER, "%.0f", t);
+        else it.print(rcx, ny, id(font_temp), num, TextAlign::CENTER, "--");
+        // In the gap at the bottom: the layout's name for a moment, then the target line
+        if (naming) it.print(cx, 119, id(font_state), ink, TextAlign::CENTER, label);
+        else if (!minimal) target_line(119, ink);
+        // Calibration help: "Steady" under the number once the reading has held still
+        if (!minimal && have_t && id(reading_steady).state)
+          it.print(rcx, rcy + 24, id(font_small), c_muted, TextAlign::CENTER, "Steady");
+        return;
+      }
+
+      // ---- Glass: fills up as it heats and is full at the target ----
+      const int h = (int) lroundf((flashing ? 1.0f : level) * H);
+      if (flashing) {
+        it.filled_rectangle(0, 0, W, H, blink ? c_white : c_black);
+      } else {
+        for (int y = H - h; y < H; y++) it.horizontal_line(0, y, W, shade((float) (H - 1 - y) / (H - 1)));
+      }
+      // White writing, or black on the flashing white glass
+      ink = flashing && blink ? c_black : c_white;
+      it.print(cx, 11, id(font_state), ink, TextAlign::CENTER, label);
+      if (!minimal && id(ha_link).state) it.filled_circle(121, 6, 2, ink);
+      // Big live temperature. At the sensor's limit the true temperature is this or hotter: "287+"
+      // Minimal: the glass and the temperature in the middle, nothing else
+      const int ty = minimal ? 64 : 54;
+      if (have_t && id(at_limit)) it.printf(cx, ty, id(font_temp), ink, TextAlign::CENTER, "%.0f+", t);
+      else if (have_t) it.printf(cx, ty, id(font_temp), ink, TextAlign::CENTER, "%.0f°", t);
+      else it.print(cx, ty, id(font_temp), ink, TextAlign::CENTER, "--");
+      if (!minimal) {
+        target_line(88, ink);
+        // Calibration help: "Steady" once the reading has held still
+        if (have_t && id(reading_steady).state) it.print(cx, 110, id(font_small), ink, TextAlign::CENTER, "Steady");
       }
