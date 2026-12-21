@@ -18,7 +18,7 @@ part = "assembly"; // assembly | stand | cap | gauge | section | plate | gauge_s
 $fn = 64;
 
 // ---------- aim ----------
-banger_h = 115;   // MEASURE: height of the bottom of the banger above the desk
+banger_h = 130;   // MEASURE: height of the bottom of the banger above the desk (Tim: 130)
 beam_len = 60;    // lens to the bottom of the banger, along the beam (50 to 70)
 tilt     = 12;    // beam leans this far from vertical, away from the StickC
 fov      = 5;     // GY-906-DCI field of view, degrees

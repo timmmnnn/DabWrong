@@ -6,7 +6,7 @@ The model is parametric OpenSCAD (`dabwrong_stickc_stand.scad`). Three printed p
 
 | Part | File | Print orientation | Size |
 |---|---|---|---|
-| Stand: base, StickC cradle, sensor tower, cable channel | `stl/dabwrong_stickc_stand.stl` | base down, as exported | 82 × 48 × 63 mm |
+| Stand: base, StickC cradle, sensor tower, cable channel | `stl/dabwrong_stickc_stand.stl` | base down, as exported | 82 × 48 × 70 mm |
 | Cap: clamps the sensor board and carries the drip hood | `stl/dabwrong_stickc_cap.stl` | hood rim down, as exported | 14.4 × 17.1 × 30 mm |
 | Aim gauge: slips over the hood for setting up the rig | `stl/dabwrong_stickc_gauge.stl` | open end down, as exported | 18 × 18 × 58 mm |
 
@@ -16,7 +16,7 @@ No supports, no screws, no glue. Pictures are in `renders/`: front and back view
 
 ## How it holds the aim
 
-- **Fixed height and angle:** the sensor tower is part of the stand, so the lens is always at the same height (56 mm with the defaults) and its beam always leans 12° away from the StickC. Nothing can slip or be bumped out of line.
+- **Fixed height and angle:** the sensor tower is part of the stand, so the lens is always at the same height (71 mm with the defaults) and its beam always leans 12° away from the StickC. Nothing can slip or be bumped out of line.
 - **Fixed distance:** the aim gauge sits on the hood, and its tip is exactly `beam_len` (60 mm) along the beam from the lens. With the rig cold, move the rig or the stand until the bottom of the banger just touches the tip, then lift the gauge off. Mark where the stand and the rig sit with a strip of tape on the desk, so you can put both back in the same place next time without the gauge.
 - **Spot size:** the 5° sensor sees a spot about 5 mm across at 60 mm, well inside the bottom of the bowl.
 
@@ -38,7 +38,7 @@ These come from listings and the M5Stack product page, not from your parts. The 
 
 | Measure | Setting | Default | Why it matters |
 |---|---|---|---|
-| Height of the bottom of the banger above the desk, with the rig where you use it | `banger_h` | 115 mm | Sets the lens height: `banger_h` minus about 59 mm. **Measure this first.** |
+| Height of the bottom of the banger above the desk, with the rig where you use it | `banger_h` | 130 mm | Sets the lens height: `banger_h` minus about 59 mm. Set from Tim's rig; measure yours. |
 | Sensor tube height, from the top of the board to the end of the black tube | `can_h` | 20 mm | Sets where the board sits, so the lens ends up at the bottom of the hood. |
 | Board bottom to the end of the jumper plugs, plus about 5 mm for the wires to bend | `under_h` | 22 mm | Room below the board. Only used for the warning; the tower is hollow to the base. |
 | Tube base diameter (the flange), plus 0.5 mm | `bore_d` | 9.4 mm | The bore in the cap. |
@@ -51,7 +51,7 @@ If your banger is low and the console warns, shorten `beam_len` (50 is fine) bef
 Make new STLs with your values, from the repo root:
 
 ```bash
-tools/housing/export_stickc_stand.sh -D banger_h=120 -D can_h=21.5
+tools/housing/export_stickc_stand.sh -D banger_h=120 -D can_h=21.5  # your values
 ```
 
 It needs OpenSCAD and `pip install trimesh numpy scipy`, writes the three STLs into `stl/`, and checks them and the fit between the parts. Without a terminal, open the .scad in OpenSCAD, change the values at the top, set `part` to `stand`, `cap` or `gauge`, render (F6) and export each one.
