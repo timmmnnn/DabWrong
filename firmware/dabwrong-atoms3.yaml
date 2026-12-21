@@ -106,7 +106,7 @@ font:
       weight: 800
     id: font_state
     size: 13
-    glyphs: " ABCDEGHIKLMNORSTUWY"
+    glyphs: " ABCDEGHIKLMNOPRSTUWY"
 
   - file:
       type: gfonts
@@ -114,7 +114,7 @@ font:
       weight: 600
     id: font_small
     size: 13
-    glyphs: " +,0123456789-.°±CDHORSTabceghiklmnoprstuy"
+    glyphs: " +,0123456789-.°±CDHORSTabcdefghiklmnoprstuy"
 
 display:
   - platform: mipi_spi
@@ -156,6 +156,17 @@ display:
         return;
       }
 
+      // Heat soak coach: soaked long enough, so the whole screen flashes purple until it cools
+      if (id(soak_phase) == dabwrong::SOAK_STOP) {
+        const Color bg = blink ? c_purple : c_black;
+        const Color fg = blink ? c_white : c_purple;
+        it.fill(bg);
+        it.print(64, 22, id(font_state), fg, TextAlign::CENTER, "STOP TORCH");
+        if (have_t) it.printf(64, 62, id(font_temp), fg, TextAlign::CENTER, "%.0f°", t);
+        it.printf(64, 104, id(font_small), fg, TextAlign::CENTER, "Soaked %d s", id(soak_secs));
+        return;
+      }
+
       // Editing a profile (long press): its name and temperature in the profile's colour
       if ((int32_t) (id(edit_until) - now) > 0) {
         const int p = dabwrong::profile_to_start(id(profile_sel));
@@ -191,6 +202,7 @@ display:
       const auto st = dabwrong::screen_state(z, t, target, tol, id(trend), ${trend_band}, ${nearly_band},
                                              (int) id(alert_direction).active_index().value_or(0));
       const char *label = st.label;
+      if (have_t && id(soak_phase) == dabwrong::SOAK_SOAKING) label = "SOAKING";   // heat soak coach
       const bool dark_band = st.dark_band;   // white text on the blue and red bands
       Color accent = c_muted;
       switch (st.accent) {
@@ -226,6 +238,10 @@ display:
       // Target, or a warning when the sensor itself is too hot
       if (head_hot) {
         if (blink) it.print(64, 89, id(font_small), (flashing && blink) ? c_black : c_purple, TextAlign::CENTER, "Sensor hot");
+      } else if (id(soak_phase) == dabwrong::SOAK_SOAKING) {
+        // Heat soak coach: how long it has soaked so far
+        it.printf(64, 89, id(font_small), c_white, TextAlign::CENTER, "Soak %d of %.0f s", id(soak_secs),
+                  id(soak_time).state);
       } else if (!std::isnan(id(ready_in).state)) {
         // Cooling after the heat soak: how long until it's ready
         it.printf(64, 89, id(font_small), c_white, TextAlign::CENTER, "Ready in %.0f s", id(ready_in).state);

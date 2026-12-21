@@ -124,6 +124,21 @@ views:
             grid_options:
               columns: 12
               rows: 4
+          # Heat soak coach (newer firmware): a purple banner while it says to stop the torch
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: sensor.dabwrong_heat_soak
+                state: Stop torch
+            card:
+              type: tile
+              entity: sensor.dabwrong_heat_soak
+              name: Soaked, stop the torch
+              icon: mdi:fire-off
+              color: purple
+              hide_state: true
+            grid_options:
+              columns: 12
           # Big green banner only while it's in the ready window
           - type: conditional
             conditions:
@@ -241,6 +256,84 @@ views:
                 style: buttons
             grid_options:
               columns: 12
+
+      # ---------- Heat soak coach (newer firmware; hides itself without it) ----------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Heat soak
+            icon: mdi:fire-circle
+            visibility:
+              - condition: state
+                entity: switch.dabwrong_heat_soak_coach
+                state_not: unavailable
+          - type: tile
+            entity: sensor.dabwrong_heat_soak
+            name: Heat soak
+            icon: mdi:fire
+            grid_options:
+              columns: 6
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_heat_soak
+                state_not: unavailable
+          - type: tile
+            entity: sensor.dabwrong_time_over_soak_line
+            name: Over the soak line
+            grid_options:
+              columns: 6
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_time_over_soak_line
+                state_not: unavailable
+          - type: markdown
+            content: >-
+              {%- set t = states('number.dabwrong_target_temperature') | float(0) %}
+              {%- set m = states('number.dabwrong_soak_above_target') | float(40) %}
+              Soak line **{{ [t + m, 360] | min | int }} °C**. Keep the torch on until it has been
+              over that for {{ states('number.dabwrong_soak_time') | int(10) }} s, and the screen says
+              when to stop.
+            visibility:
+              - condition: state
+                entity: switch.dabwrong_heat_soak_coach
+                state: "on"
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.dabwrong_heat_soak_coach
+            name: Heat soak coach
+            features:
+              - type: toggle
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: switch.dabwrong_heat_soak_coach
+                state_not: unavailable
+          - type: tile
+            entity: number.dabwrong_soak_above_target
+            name: Soak above target
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: number.dabwrong_soak_above_target
+                state_not: unavailable
+          - type: tile
+            entity: number.dabwrong_soak_time
+            name: Soak time
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: number.dabwrong_soak_time
+                state_not: unavailable
 
       # ---------- 3. Alerts ----------
       - type: grid
