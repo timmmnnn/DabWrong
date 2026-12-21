@@ -54,15 +54,38 @@ With a buzzer (built into the StickC Plus, optional on the Atoms), each sound is
 | --- | --- |
 | One beep, higher for each profile | you pick Low, Medium or High |
 | A quick rising chirp | a heat-up starts (the reading climbs past the idle point) |
-| Three short high beeps | stop the torch, from the heat soak coach (firmware with the coach) |
+| Three short high beeps | stop the torch, from the heat soak coach |
 | A rising jingle with a high finish | ready |
 | A soft falling three-note tone | it has cooled out of the bottom of the ready window |
 | Two falling "bloops" | the dunk alarm, if it's on |
-| A low, wobbling double buzz | the sensor isn't answering (firmware with the sensor reset) |
+| A low, wobbling double buzz | the sensor still isn't answering 30 seconds after it stopped, so its own resets haven't helped |
 | A tiny click | the StickC's screen layout changes |
 | Two notes up, or two down | the buzzer goes on, or off (StickC button B) |
 
 **Buzzer** in Home Assistant turns them all off, **Buzzer volume** (10 to 100 %, 80 % to start) sets how loud, and **Try a sound** plays any of them so you can hear them. Something you press always plays at once; the heating and cooled sounds don't cut off an alert that's still playing.
+
+## The Ready in countdown
+
+After the heat soak, while the banger cools down toward the ready window, the AtomS3 and StickC Plus screens show "Ready in 20 s" and the Ready in sensor in Home Assistant gives the same. It counts to the ready alert itself: the time to cool into the window plus the Hold at target.
+
+A hot banger cools fast at first and slower as it gets closer to room temperature, following Newton's law of cooling. Each second the device fits that curve to the readings it has just taken, so the countdown gets sharper as the banger cools. Right at the peak, before there are enough readings, it uses your banger's cooling time, which it learns by itself: every cool-down that reaches the ready window (8 seconds or longer, not in demo mode) updates the Banger cooling time setting. The first one replaces the starting guess of 125 s, and later ones move it part of the way, so one odd session doesn't throw it off.
+
+- **Banger cooling time** (Home Assistant, Configuration): what it has learned, in seconds. A bigger, thicker banger cools more slowly and has a longer time. You can set it by hand.
+- **Relearn banger cooling**: starts the learning over, for a new banger or a new spot for the sensor.
+
+How close it is: replayed on four cool-downs from a real StickC Plus, the countdown was typically within a second (0.8 s) and within 4 seconds 9 times in 10, against 1.4 s and 9 s for the straight-line estimate the firmware used before. Those were short stretches, so expect it to improve as it learns your banger. The countdown shows whole seconds up to a minute and steps of 5 seconds further off, and never ticks up by a second from noise.
+
+## Heat soak coach
+
+If you heat the banger well past your target and let it cool down to it (Alert when on Cooling down), the coach tells you when it has soaked long enough to stop the torch. Heating past the target and holding it there warms the whole piece of quartz, not just the surface the sensor sees, so it then cools slowly and evenly and stays at the target longer.
+
+1. Torch the banger. On the AtomS3 and StickC Plus the top line reads Soaking once it's over the soak line (your target plus **Soak above target**, 40 °C to start), and the line under the temperature counts the seconds, "Soak 6 of 10 s".
+2. Once it has been over the line for **Soak time** (10 seconds to start), the screen flashes purple with STOP TORCH, the buzzer plays the stop-torch sound and Home Assistant gets an `esphome.dab_soaked` event. The Atom Matrix grid flashes purple.
+3. Take the torch away. As soon as it starts to cool the cue gives way to the usual countdown, "Ready in 30 s", and the ready alert comes when it reaches the target.
+
+A second only counts when two readings in a row are over the line, so the torch's flame drifting into view for a moment doesn't count. If you stop early, Heat soak in Home Assistant reads Short soak; put the torch back on and the seconds already soaked still count. The next heat-up starts afresh once it has cooled below the ready window. The soak line never goes above 360 °C, so a sensor that tops out near 370 °C can still reach it.
+
+The starting values come from the first heat-ups on a StickC Plus with a 5° GY-906-DCI at lowered gain, aimed at a quartz banger with a 290 °C target: a well-soaked heat-up stayed over 330 °C for close to a minute and cooled at about 2 °C a second, and a 37 second test that only reached 334 °C cooled at about 5 °C a second. Change Soak above target and Soak time to suit your banger and torch. Turn Heat soak coach off if you dab on the way up.
 
 ## Demo mode
 
@@ -71,7 +94,7 @@ Demo mode lets you try DabWrong before the sensor is fitted, or show someone how
 One cycle takes about 3 minutes and repeats until you turn it off:
 
 1. Heat-up from room temperature to well past the ready window (about 20 seconds): blue bar, a moment of green, then red.
-2. A few seconds at the peak, then cooling toward your target: red, amber, then the ready alert.
+2. A few seconds at the peak (with the heat soak coach on, until its stop-torch cue, up to 30 seconds), then cooling toward your target: red, amber, then the ready alert.
 3. 20 seconds holding in the ready window: solid green.
 4. Cooling back to room temperature (about 1.5 minutes): blue, the dunk alarm if it's on, then idle.
 5. 10 seconds idle, then the next cycle.
