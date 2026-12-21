@@ -108,23 +108,24 @@ If you'd rather not use a blueprint, [homeassistant/automations.yaml](../homeass
 
 ## Dashboard
 
-[homeassistant/dashboard.yaml](../homeassistant/dashboard.yaml) is a full DabWrong dashboard built from Home Assistant's own cards, so nothing needs installing. It works with every board and has these sections:
+[homeassistant/dashboard.yaml](../homeassistant/dashboard.yaml) is a full DabWrong dashboard built from Home Assistant's own cards, so nothing needs installing. It works with every board. The main page is laid out in the order you use it:
 
-- **Banger:** gauge, state, target, dunk alarm, a green banner while it's ready and, with newer firmware, a Ready in countdown while it cools after a heat soak. A note shows while the device is offline, a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI), and a note when the target is above what that sensor can read.
+- **Now:** gauge, a green banner while it's ready, a Ready in countdown while it cools after a heat soak (newer firmware), state and target. A note shows while the device is offline, and a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI).
+- **Target and profiles:** the target and the Low, Medium and High temperatures the device's button picks, with a note when the target is above what that sensor can read.
+- **Alerts:** alert direction, ready window, buzzer, test alert and dunk alarm.
+- **Device:** a Calibrate button, then battery and charging (StickC Plus), brightness, the LEDs or screen, screen timeout, flip screen and power off (StickC Plus), and demo mode.
 - **Last hour:** the temperature against the target.
-- **Button profiles:** the Low, Medium and High temperatures the device's button picks.
 - **Sessions:** needs the [session log package](#session-log).
-- **Settings:** ready window, alert direction, dunk alarm, brightness, the LEDs or screen, buzzer, demo mode and a test alert.
-- **Battery and screen:** only on the StickC Plus (battery, charging, screen timeout, flip screen, power off). It hides itself on the Atom boards.
-- **Calibration:** guided calibration, which needs the [calibration package](#calibration-package). Without it, the section still has the manual emissivity and offset controls.
 
-Cards for entities your board or firmware doesn't have stay hidden, so the same file works for an Atom Matrix, an AtomS3 and a StickC Plus.
+**Calibrate** opens a page of its own (a subview, with a back arrow), so the whole calibration fits on one phone screen: the shown, raw and sensor head readings at the top, the steps, a Reference and Capture row for each point, the result with what to apply, and the Gain, Offset and Emissivity settings it changes. It needs the [calibration package](#calibration-package). Without it, the page still has the manual controls.
+
+Cards for entities your board or firmware doesn't have stay hidden, so the same file works for an Atom Matrix, an AtomS3 and a StickC Plus. The Gain card and the Apply gain and offset button need firmware with Temperature gain.
 
 ![DabWrong dashboard preview](images/dashboard-preview.png)
 
 The preview is a mockup with sample values, made before the guided calibration steps were added.
 
-To add it: Settings > Dashboards > Add dashboard > New dashboard from scratch, name it DabWrong, open it, then the pencil > three dots > Raw configuration editor, and paste the whole file in.
+To add it: Settings > Dashboards > Add dashboard > New dashboard from scratch, name it DabWrong, open it, then the pencil > three dots > Raw configuration editor, and paste the whole file in. If you name the dashboard something else, change the lines marked `dashboard address` to its address.
 
 ### Just one card
 
@@ -145,7 +146,7 @@ Entity ids follow the device name. The State text sensor shows up as `sensor.dab
 
 ### More than one DabWrong
 
-Give each device its own name when you install it (for example DabWrong StickC, whose entities then start `dabwrong_stickc_`). Then copy the dashboard's view, change the copy's `dabwrong_` prefix to the other device's, and in its Calibration section change `device: dabwrong` and the lines marked `this device` to the same prefix without the trailing `_`. In the calibration package, add the second device's Emissivity and Temperature offset to the sensor's trigger list.
+Give each device its own name when you install it (for example DabWrong StickC, whose entities then start `dabwrong_stickc_`). Then copy both views (the main page and its Calibrate page). In the copies, change the `dabwrong_` prefix to the other device's, change each view's `path` and the Calibrate button's and `back_path` addresses to match, and on the Calibrate page change `device: dabwrong` and the lines marked `this device` to the same prefix without the trailing `_`. In the calibration package, add the second device's Emissivity, Temperature offset and Temperature gain to the sensor's trigger list.
 
 ## Calibration package
 
@@ -156,8 +157,9 @@ Give each device its own name when you install it (for example DabWrong StickC, 
 | `input_number.dabwrong_cal_reference_1` to `_3` | the reference readings you type in |
 | `input_number.dabwrong_cal_raw_1` to `_3`, `..._head_1` to `_3` | DabWrong's raw reading and sensor head temperature at each capture |
 | `input_text.dabwrong_cal_device` | whose points these are: the entity id prefix of the device they came from |
-| `sensor.dabwrong_calibration` | the result: Settings match, Offset change suggested, Emissivity change suggested or Retake points (a point taken at the sensor's limit), with the suggested values, the device and a row per point as attributes |
+| `sensor.dabwrong_calibration` | the result: Settings match, Offset change suggested, Gain and offset change suggested, Emissivity change suggested or Retake points (a point taken at the sensor's limit), with the suggested values, the device and a row per point as attributes. `has_gain` says whether the device has Temperature gain |
 | `script.dabwrong_cal_capture` | stores the current raw reading and head temperature for point 1, 2 or 3 from the device you name (`device`, default `dabwrong`). It refuses a reading at the sensor's limit, and clears points from another device first |
+| `script.dabwrong_cal_apply_gain` | sets the suggested Temperature gain and its matching offset on the points' device |
 | `script.dabwrong_cal_apply_offset` | sets the points' device's Temperature offset to the suggestion |
 | `script.dabwrong_cal_apply_emissivity` | sets the suggested emissivity and its matching offset on the points' device |
 | `script.dabwrong_cal_clear` | empties the three points |
