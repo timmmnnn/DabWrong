@@ -90,13 +90,17 @@ Click the face of the Atom Matrix to pick a Low, Medium or High profile (its tem
   <img src="docs/images/atoms3-screens.png" alt="Eight AtomS3 screens: Idle in grey, Heating in blue at 182 degrees, Cooling in red at 334, Almost in amber at 268, Ready flashing green at 252, Ready at 249 with a green band, the dunk alarm in cyan, and a purple Sensor hot warning" width="100%">
 </p>
 
-If you have an M5Stack AtomS3 (the one with the 0.85" screen), flash [firmware/dabwrong-atoms3.yaml](firmware/dabwrong-atoms3.yaml) instead. The screen shows the live temperature in big digits, the state in a coloured band across the top, your target, and a gauge with the ready window marked in green. It says Heating or Too cool, Cooling or Too hot depending on which way the temperature is moving, and Almost when you're within 15 °C of the window.
+If you have an M5Stack AtomS3 (the one with the 0.85" screen), flash [firmware/dabwrong-atoms3.yaml](firmware/dabwrong-atoms3.yaml) instead. It has the StickC Plus's Glass and Ring layouts, picked with Screen layout in Home Assistant and kept after a restart. Glass fills up as it heats, fading from green through amber to red, and is full at your target. Ring is a gauge round the big temperature that fills the same way, with your target in the gap at the bottom. Glass minimal and Ring minimal show only the colours and the temperature. Classic, shown above, has the state in a coloured band across the top, your target and a gauge with the ready window marked in green; it says Heating or Too cool, Cooling or Too hot depending on which way the temperature is moving, and Almost when you're within 15 °C of the window.
+
+<p align="center">
+  <img src="docs/images/atoms3-layouts.png" alt="Eight AtomS3 screens: the Glass layout heating at 184 degrees and cooling at 274 with Ready in 15 s, the Ring layout at 231 with Steady, Glass minimal and Ring minimal at 231, the screen flashing white when ready, the first click showing the Medium profile with Press again to change, and the High profile picked" width="100%">
+</p>
 
 It's the same firmware underneath, with the same device name and entities, so the dashboard and automation work with either board. On the AtomS3, LED alerts turns the screen on or off and LED brightness sets the screen brightness.
 
 - **Wiring:** the same Grove cable. On the AtomS3, yellow is G2 (SDA) and white is G1 (SCL).
 - **Flashing:** keep `dabwrong-atoms3.yaml` next to `dabwrong.yaml` and `dabwrong_logic.h`, since it builds on them, then run `esphome run firmware/dabwrong-atoms3.yaml`. In Home Assistant's ESPHome builder, put all three files in the esphome folder.
-- **Button:** click the screen to pick a profile (it becomes the target), hold it to edit a profile, click during an alert to stop the flash or the buzzer, or hold it for about 5 seconds to turn the buzzer on or off. An optional buzzer goes between G5 and GND.
+- **Button:** click the screen once to see the profile in use, and again while it's on show to pick the next one (it becomes the target). Hold it to edit a profile, click during an alert to stop the flash or the buzzer, or hold it for about 5 seconds to turn the buzzer on or off. An optional buzzer goes between G5 and GND.
 - **Heat:** M5Stack rates the AtomS3 to 40 °C, lower than the Atom Matrix, so keep it well clear of the banger. It has the same 24 mm footprint as the Matrix, but nobody has test-fitted it in the printed shell yet.
 
 ## Got an M5StickC Plus?
