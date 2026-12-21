@@ -80,12 +80,15 @@ struct Settings {
   float hysteresis;
   float dunk_temp;   // Dunk alarm temperature
   int alert_when;    // AlertWhen
+  uint32_t ready_hold_ms = 0;  // Hold at target: time in the ready window before it counts as Ready (0 = at once)
 };
 
 // The device's memory between readings (the zone and session_hot globals).
 struct Memory {
   int zone = ZONE_UNKNOWN;
   bool session_hot = false;  // the banger reached the ready window: the dunk alarm is armed
+  bool in_window = false;    // the reading is in the ready window (no hysteresis)
+  uint32_t window_since = 0; // the time it went in, for Hold at target
 };
 
 // What a reading asks the firmware to do.
@@ -102,7 +105,11 @@ struct Outcome {
 // The dunk alarm arms once the reading reaches the bottom of the ready window, fires
 // once when it then drops below the dunk temperature, and disarms. It disarms even
 // when the Dunk alarm switch is off, so turning it on mid-cool-down doesn't fire late.
-inline Outcome evaluate(Memory &mem, float t, const Settings &s) {
+//
+// With a hold time (Settings::ready_hold_ms), it only moves into Ready once the reading
+// has stayed in the ready window that long, so a quick pass through doesn't count: until
+// then it stays in the zone it came from. now_ms is the time of the reading (millis()).
+inline Outcome evaluate(Memory &mem, float t, const Settings &s, uint32_t now_ms = 0) {
   Outcome out;
   if (std::isnan(t)) return out;
 
@@ -112,8 +119,15 @@ inline Outcome evaluate(Memory &mem, float t, const Settings &s) {
     out.dunk = true;
   }
 
+  const bool in_window = classify(t, s.target, s.tolerance, s.idle_below) == ZONE_READY;
+  if (in_window && !mem.in_window) mem.window_since = now_ms;
+  mem.in_window = in_window;
+
   const int prev = mem.zone;
-  const int z = next_zone(prev, t, s.target, s.tolerance, s.idle_below, s.hysteresis);
+  int z = next_zone(prev, t, s.target, s.tolerance, s.idle_below, s.hysteresis);
+  if (z == ZONE_READY && prev != ZONE_READY && s.ready_hold_ms > 0 &&
+      (!in_window || now_ms - mem.window_since < s.ready_hold_ms))
+    z = prev;   // still settling
   if (z == prev) return out;
   mem.zone = z;
   out.changed = true;
