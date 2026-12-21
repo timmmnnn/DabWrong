@@ -36,8 +36,9 @@ def mix(a, b, f):
 
 
 def glass(fonts, t, target=260, label="", line=None, bat=82, muted=False, flash=False,
-          steady=False, ha=True):
-    """The main screen: a glass that fills toward the target."""
+          steady=False, ha=True, minimal=False):
+    """The main screen: a glass that fills toward the target. Minimal: only the glass and
+    the temperature."""
     f_temp, f_state, f_small = fonts
     img = Image.new("RGB", (W, H), BLACK)
     d = ImageDraw.Draw(img)
@@ -59,6 +60,9 @@ def glass(fonts, t, target=260, label="", line=None, bat=82, muted=False, flash=
             d.line([0, y, W - 1, y], fill=shade((H - 1 - y) / (H - 1)))
     ink = BLACK if flash else WHITE
 
+    if minimal:
+        d.text((CX, 120), "--" if t is None else f"{t:.0f}°", font=f_temp, fill=ink, anchor="mm")
+        return img
     d.text((CX, 20), label, font=f_state, fill=ink, anchor="mm")
     if ha:
         d.ellipse([W - 9, 4, W - 5, 8], fill=ink)
@@ -99,13 +103,15 @@ def bottom(d, f_small, ink, bat, muted):
         d.text((W - 10, 226), "Muted", font=f_small, fill=ink, anchor="rm")
 
 
-def ring(fonts, t, target=260, label="", line=None, bat=82, muted=False, steady=False, ha=True):
-    """The Ring layout: a 270° gauge round the temperature, full at the target."""
+def ring(fonts, t, target=260, label="", line=None, bat=82, muted=False, steady=False, ha=True,
+         minimal=False):
+    """The Ring layout: a 270° gauge round the temperature, full at the target. Minimal: only
+    the ring and the number, in the middle of the screen."""
     f_temp, f_state, f_small = fonts
     img = Image.new("RGB", (W, H), BLACK)
     d = ImageDraw.Draw(img)
     level, over = level_over(t, target)
-    rcx, rcy, r_out, r_in, n = CX, 106, 62, 50, 90
+    rcx, rcy, r_out, r_in, n = (CX, 120, 64, 52, 90) if minimal else (CX, 106, 62, 50, 90)
     a0, sweep = math.radians(135), math.radians(270)
     filled = round(level * n)
     for i in range(n):
@@ -119,6 +125,9 @@ def ring(fonts, t, target=260, label="", line=None, bat=82, muted=False, steady=
     d.line([rcx + round((r_in - 3) * math.cos(e)), rcy + round((r_in - 3) * math.sin(e)),
             rcx + round((r_out + 3) * math.cos(e)), rcy + round((r_out + 3) * math.sin(e))],
            fill=WHITE)
+    if minimal:
+        d.text((rcx, rcy), "--" if t is None else f"{t:.0f}", font=f_temp, fill=WHITE, anchor="mm")
+        return img
     d.text((CX, 20), label, font=f_state, fill=WHITE, anchor="mm")
     if ha:
         d.ellipse([W - 9, 4, W - 5, 8], fill=WHITE)
@@ -257,15 +266,17 @@ def main():
             ("Glass", glass(fonts, t_now, label="COOLING", line="Ready in 15 s")),
             ("Ring", ring(fonts, t_now, label="COOLING", line="Ready in 15 s")),
             ("Graph", graph(fonts, h, label="COOLING", line="Ready in 15 s")),
+            ("Glass minimal", glass(fonts, 231, minimal=True)),
+            ("Ring minimal", ring(fonts, 231, minimal=True)),
             ("First press of A", profile(fonts, "MEDIUM", 260, 1, first_press=True)),
         ]
-        sheet(layouts, a.layouts, a.fonts)
+        sheet(layouts, a.layouts, a.fonts, cols=3)
 
 
-def sheet(states, out, font_dir):
-    """Screens side by side, four to a row, each in a plain stick body with its name."""
+def sheet(states, out, font_dir, cols=4):
+    """Screens side by side, cols to a row, each in a plain stick body with its name."""
     scale, pad, cap = 2, 34, 48
-    cols, rows = 4, (len(states) + 3) // 4
+    rows = (len(states) + cols - 1) // cols
     sw, sh = W * scale, H * scale
     cw, ch = sw + 2 * pad, sh + 2 * pad + 70 + cap
     img_sheet = Image.new("RGB", (cols * cw, rows * ch), (0x0B, 0x0C, 0x0F))
