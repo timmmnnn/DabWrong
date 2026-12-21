@@ -867,3 +867,95 @@ TEST(scroll_shows_every_profile_temperature) {
     }
   }
 }
+
+// ---------- Hold at target ----------
+
+namespace {
+
+// Readings 250 ms apart, as the sensor gives them, with Hold at target set.
+struct TimedDevice {
+  Settings s;
+  Memory mem;
+  uint32_t now = 1000;
+  int alerts = 0;
+  std::vector<int> zones;
+
+  explicit TimedDevice(uint32_t hold_ms) : s(defaults()) { s.ready_hold_ms = hold_ms; }
+
+  void read(float t) {
+    const Outcome out = evaluate(mem, t, s, now);
+    if (out.changed) zones.push_back(mem.zone);
+    if (out.ready_alert) alerts++;
+    now += 250;
+  }
+  void hold(float t, uint32_t ms) {
+    for (uint32_t i = 0; i < ms / 250; i++) read(t);
+  }
+};
+
+}  // namespace
+
+TEST(hold_zero_is_unchanged) {
+  // No hold: the same as before, Ready on the first reading in the window
+  TimedDevice d(0);
+  d.read(300);
+  d.read(255);
+  CHECK_EQ(d.mem.zone, ZONE_READY);
+  CHECK_EQ(d.alerts, 1);
+}
+
+TEST(hold_waits_for_a_steady_reading) {
+  TimedDevice d(3000);
+  d.read(300);
+  CHECK_EQ(d.mem.zone, ZONE_TOO_HOT);
+  d.hold(255, 3000);   // 12 readings, the last 2.75 s after the first
+  CHECK_EQ(d.mem.zone, ZONE_TOO_HOT);
+  CHECK_EQ(d.alerts, 0);
+  d.read(255);         // 3 s after the first
+  CHECK_EQ(d.mem.zone, ZONE_READY);
+  CHECK_EQ(d.alerts, 1);
+}
+
+TEST(hold_ignores_a_quick_pass_through) {
+  // Cooling fast through the window, 1 °C a reading: 16 readings (4 s) in it, hold 5 s
+  TimedDevice d(5000);
+  d.read(300);
+  for (float t = 270; t >= 230; t -= 1) d.read(t);
+  CHECK_EQ(d.alerts, 0);
+  for (int z : d.zones) CHECK(z != ZONE_READY);
+  CHECK_EQ(d.mem.zone, ZONE_BELOW);
+}
+
+TEST(hold_restarts_after_leaving_the_window) {
+  TimedDevice d(3000);
+  d.read(300);
+  d.hold(255, 2000);
+  d.read(265);         // out of the window (over 258): the clock starts again
+  d.hold(255, 2000);
+  CHECK_EQ(d.mem.zone, ZONE_TOO_HOT);
+  d.hold(255, 1250);
+  CHECK_EQ(d.mem.zone, ZONE_READY);
+  CHECK_EQ(d.alerts, 1);
+}
+
+TEST(hold_keeps_ready_through_hysteresis) {
+  // Once Ready, a reading just outside the window (within the hysteresis) stays Ready,
+  // and coming back in doesn't need another hold
+  TimedDevice d(3000);
+  d.read(300);
+  d.hold(255, 3250);
+  CHECK_EQ(d.mem.zone, ZONE_READY);
+  d.read(259);
+  d.read(255);
+  CHECK_EQ(d.mem.zone, ZONE_READY);
+  CHECK_EQ(d.alerts, 1);
+}
+
+TEST(hold_still_arms_the_dunk_alarm) {
+  // The dunk alarm arms at the bottom of the window whether or not Ready was reached
+  TimedDevice d(5000);
+  d.read(300);
+  for (float t = 270; t >= 100; t -= 5) d.read(t);
+  CHECK_EQ(d.alerts, 0);
+  CHECK(!d.mem.session_hot);   // it armed, then fired and disarmed below 120 °C
+}

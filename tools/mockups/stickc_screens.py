@@ -35,19 +35,23 @@ def glass(fonts, t, target=260, label="", line=None, bat=82, muted=False, flash=
     f_temp, f_state, f_small = fonts
     img = Image.new("RGB", (W, H), BLACK)
     d = ImageDraw.Draw(img)
-    level, fill = 0.0, G_FILL
+    level, over = 0.0, 0.0
     if t is not None:
         level = min(max((t - IDLE_BELOW) / max(target - IDLE_BELOW, 1), 0), 1)
-        if t > target:
-            f = (t - target) / 60.0
-            fill = mix(G_FILL, G_WARM, f * 2) if f < 0.5 else mix(G_WARM, G_HOT, (f - 0.5) * 2)
+        over = min(max((t - target) / 60.0, 0), 1)
+
+    def shade(up):
+        # green at the bottom, amber halfway, red at the top; all red at 60 °C over
+        c = mix(G_FILL, G_WARM, up * 2) if up < 0.5 else mix(G_WARM, G_HOT, (up - 0.5) * 2)
+        return mix(c, G_HOT, over)
+
+    h = H if flash else round(level * H)
     if flash:
-        level, fill = 1.0, WHITE
-    h = round(level * H)
-    if h > 0:
-        d.rectangle([0, H - h, W - 1, H - 1], fill=fill)
-    light = h >= H and (fill[0] * 299 + fill[1] * 587 + fill[2] * 114) > 150000
-    ink = BLACK if light else WHITE
+        d.rectangle([0, 0, W - 1, H - 1], fill=WHITE)
+    else:
+        for y in range(H - h, H):
+            d.line([0, y, W - 1, y], fill=shade((H - 1 - y) / (H - 1)))
+    ink = BLACK if flash else WHITE
 
     d.text((CX, 20), label, font=f_state, fill=ink, anchor="mm")
     if ha:
