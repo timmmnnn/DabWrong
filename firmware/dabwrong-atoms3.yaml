@@ -120,7 +120,7 @@ script:
             id(profile_picked_ms) = now - 600000;   // no scrolling, just the profile
             id(profile_until) = now + 4000;
             id(peek_until) = id(profile_until);
-            if (id(sound_on).state) id(beeper).play("peek:d=32,o=6,b=200:c");
+            id(play_sound).execute(std::string("peek"));
             return;
           }
           id(select_profile).execute(dabwrong::next_profile(id(profile_sel)));
