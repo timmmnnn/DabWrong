@@ -114,7 +114,7 @@ If you'd rather not use a blueprint, [homeassistant/automations.yaml](../homeass
 - **Now:** gauge, a green banner while it's ready, a Ready in countdown while it cools after a heat soak (newer firmware), state and target. A note shows while the device is offline, and a warning while the reading is stuck at the sensor's limit (about 280 °C on a GY-906-DCI at its usual gain; the card works out the figure from your settings).
 - **Target and profiles:** the target, the profile the device's button has picked (newer firmware; picking one here sets the target too), and the Low, Medium and High temperatures the device's button picks, with a note when the target is close to what the sensor can read. That note shows above 275 °C; raise its `above` to about 360 if you've lowered the sensor chip's gain.
 - **Alerts:** alert direction, ready window, buzzer, test alert and dunk alarm.
-- **Device:** a Calibrate button, the sensor chip's own temperature and how fast it's warming (newer firmware), then battery and charging (StickC Plus), brightness, the LEDs or screen, screen timeout, flip screen and power off (StickC Plus), and demo mode.
+- **Device:** a Calibrate button, the sensor chip's own temperature and how fast it's warming (newer firmware), then battery and charging (StickC Plus), brightness, the LEDs or screen, screen timeout, screen layout, flip screen and power off (StickC Plus), and demo mode.
 - **Last hour:** the temperature against the target.
 - **Sessions:** needs the [session log package](#session-log).
 

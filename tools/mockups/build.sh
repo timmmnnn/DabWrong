@@ -40,7 +40,7 @@ $PY finalize.py media heroes rig stickc states colourways exploded social
 $PY compose.py media/app.png
 $PY diagram.py media/how-it-works.png
 $PY atoms3_screens.py media/atoms3-screens.png --fonts fonts
-$PY stickc_screens.py media/stickc-screens.png --fonts fonts
+$PY stickc_screens.py media/stickc-screens.png --layouts media/stickc-layouts.png --fonts fonts
 
 cp media/*.png "$OUT/"
 echo "Images written to docs/images/"
