@@ -339,7 +339,9 @@ script:
             id(profile_picked_ms) = now - 600000;   // no scrolling, just the profile
             id(profile_until) = now + 4000;
             id(peek_until) = id(profile_until);
-            id(play_sound).execute(std::string("peek"));
+            // The profile in use's own beep, so the first click is as easy to hear as the rest
+            static const char *const beeps[] = {"low", "medium", "high"};
+            id(play_sound).execute(std::string(beeps[std::min(id(profile_sel), 2)]));
             return;
           }
           id(select_profile).execute(dabwrong::next_profile(id(profile_sel)));
