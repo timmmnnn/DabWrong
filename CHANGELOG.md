@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.4.0 (2026-12-21)
+
+Adds the M5StickC Plus. The install page gets an Install on StickC Plus button, and a StickC installed from it is offered updates in Home Assistant from this release on.
+
+Tried on real hardware: the StickC Plus build in this release runs on a StickC Plus 1.1 with a GY-906-DCI 5° sensor, flashed over USB and then updated over Wi-Fi. An Atom Matrix with the same sensor ran an earlier build from this release, before the profile, edit and countdown changes; those compile in the build check but haven't run on a Matrix yet. The AtomS3 build passes the build check. The install page's StickC button hasn't been tried yet, and neither the shell nor the StickC stand has been printed.
+
 - StickC stand: a 3D-printed desk stand for the M5StickC Plus build (hardware/housing/stickc-stand/) that holds the sensor at a fixed height and a 12° lean under the banger, so a calibration stays valid between sessions. The StickC leans back in a cradle at the front with its screen, buttons and ports clear, the sensor board is clamped in a tower by a cap with a drip hood, and the Grove cable runs in a channel in the base. A printed aim gauge on the hood marks where the bottom of the banger goes, 60 mm along the beam. Parametric OpenSCAD with a fit check (tools/housing/export_stickc_stand.sh) that also runs in the housing check. Set for a banger 130 mm above the desk (lens 71 mm up). Not yet printed.
 - Build guide: new section on swapping the GY-906 board's DCI chip for an MLX90614ESF-BCI, which reads up to 380 °C. The DCI is a medical version that stops climbing near 280 °C. The parts list and sensor check now point to it, and the upgrade is on the roadmap as a planned change.
 - Fixed: tapping and double-tapping while editing a profile on the device did nothing (on every board). A tap now adds 5 °C and a double tap takes 5 °C off, as the screen says. Any hold of a second or more now finishes editing, including a 3 or 4 second hold.
