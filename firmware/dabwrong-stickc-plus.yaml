@@ -14,7 +14,7 @@
 #
 # On this board:
 #   Button A (the big M5 button under the screen) works like the Atom's face button:
-#     click picks a profile, double-click starts it, hold 1-3 s edits it.
+#     a click picks the next profile and makes it the target, hold 1-3 s edits it.
 #   Button B (on the right side) turns the buzzer on or off at once. The Buzzer switch in
 #     Home Assistant does the same, and the screen shows "Muted" while it's off.
 #   The power button (on the left side) turns it off when held about 4 seconds, and on
@@ -483,19 +483,13 @@ display:
       // in the profile's colour (Low green, Medium orange, High red)
       if ((int32_t) (id(profile_until) - now) > 0) {
         const int p = dabwrong::profile_to_start(id(profile_sel));
-        const bool started = (int32_t) (id(profile_started_until) - now) > 0;
         const auto rgb = dabwrong::profile_rgb(p);
         const Color accent(rgb.r, rgb.g, rgb.b);
         it.filled_rectangle(0, 0, W, 32, accent);
         it.print(cx, 16, id(font_state), c_black, TextAlign::CENTER, dabwrong::profile_label(p));
         it.printf(cx, 90, id(font_temp), accent, TextAlign::CENTER, "%.0f°",
                   dabwrong::profile_temp(p, id(profile_low).state, id(profile_medium).state, id(profile_high).state));
-        if (started) {
-          it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Started");
-        } else {
-          it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Double-click");
-          it.print(cx, 172, id(font_small), c_muted, TextAlign::CENTER, "to start");
-        }
+        it.print(cx, 150, id(font_small), c_muted, TextAlign::CENTER, "Target set");
         for (int i = 0; i < dabwrong::PROFILE_COUNT; i++) {
           if (i == p) it.filled_circle(cx - 16 + i * 16, 210, 5, accent);
           else it.circle(cx - 16 + i * 16, 210, 5, c_muted);

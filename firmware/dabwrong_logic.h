@@ -252,15 +252,14 @@ inline Bar led_bar(int zone, float t, float target, float tol, float idle_below,
 
 // ---------- Button profiles ----------
 // Three target temperatures you pick with the button on the device. A single click moves
-// to the next profile and shows it; a double click starts it, which makes its temperature
-// the Target temperature.
+// to the next profile, shows it and makes its temperature the Target temperature.
 inline constexpr int PROFILE_COUNT = 3;
 
 // The profile after p, back to the first after the last. Anything out of range, such as
 // -1 for nothing picked yet, starts at the first.
 inline int next_profile(int p) { return (p >= 0 && p < PROFILE_COUNT - 1) ? p + 1 : 0; }
 
-// The profile a double click starts: the one picked, or the first if none has been.
+// The profile on show: the one picked, or the first if none has been.
 inline int profile_to_start(int p) { return (p >= 0 && p < PROFILE_COUNT) ? p : 0; }
 
 // The temperature of profile p, given the three profile settings.

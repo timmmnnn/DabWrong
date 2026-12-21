@@ -36,7 +36,7 @@ Everything is set from Home Assistant. The device keeps its settings in flash, s
 | --- | --- | --- |
 | `esphome.dab_ready` | the banger reaches the ready window in the chosen direction | `temperature`, `demo` |
 | `esphome.dab_dunk` | the banger cools to the dunk temperature after a session, once | `temperature`, `demo` |
-| `esphome.dab_profile` | a double click on the device starts a profile | `profile` (Low, Medium or High), `target` |
+| `esphome.dab_profile` | a click on the device picks a profile and sets the target | `profile` (Low, Medium or High), `target` |
 
 `demo` is `"true"` when the event came from [demo mode](usage.md#demo-mode), otherwise `"false"`. Add a condition on it to keep demo runs out of an automation.
 

@@ -82,7 +82,7 @@ The box sits on the desk with its lens 5 to 7 cm below the banger floor. The sen
 | Top corners blinking purple | The sensor itself is getting hot. Move the box back a little. |
 | Scrolling numbers, then 1, 2 or 3 dots | The profile you picked with the button and its temperature: green Low, orange Medium, red High. The dots flash when it starts. |
 
-Click the face of the Atom Matrix to pick a Low, Medium or High profile (its temperature scrolls across, then 1, 2 or 3 dots), and double-click to start it. Hold it to edit the profile: tap for +5 °C, double-tap for -5 °C. A click during an alert stops the flash and the buzzer, and holding it for about 5 seconds turns the buzzer on or off. More in [everyday use](docs/usage.md).
+Click the face of the Atom Matrix to pick a Low, Medium or High profile (its temperature scrolls across, then 1, 2 or 3 dots), and it becomes your target straight away. Hold it to edit the profile: tap for +5 °C, double-tap for -5 °C. A click during an alert stops the flash and the buzzer, and holding it for about 5 seconds turns the buzzer on or off. More in [everyday use](docs/usage.md).
 
 ## Prefer a screen? Use an AtomS3
 
@@ -96,7 +96,7 @@ It's the same firmware underneath, with the same device name and entities, so th
 
 - **Wiring:** the same Grove cable. On the AtomS3, yellow is G2 (SDA) and white is G1 (SCL).
 - **Flashing:** keep `dabwrong-atoms3.yaml` next to `dabwrong.yaml` and `dabwrong_logic.h`, since it builds on them, then run `esphome run firmware/dabwrong-atoms3.yaml`. In Home Assistant's ESPHome builder, put all three files in the esphome folder.
-- **Button:** click the screen to pick a profile and double-click to start it, hold it to edit a profile, click during an alert to stop the flash or the buzzer, or hold it for about 5 seconds to turn the buzzer on or off. An optional buzzer goes between G5 and GND.
+- **Button:** click the screen to pick a profile (it becomes the target), hold it to edit a profile, click during an alert to stop the flash or the buzzer, or hold it for about 5 seconds to turn the buzzer on or off. An optional buzzer goes between G5 and GND.
 - **Heat:** M5Stack rates the AtomS3 to 40 °C, lower than the Atom Matrix, so keep it well clear of the banger. It has the same 24 mm footprint as the Matrix, but nobody has test-fitted it in the printed shell yet.
 
 ## Got an M5StickC Plus?
@@ -107,7 +107,7 @@ The screen shows the same state band, big temperature, target and gauge as the A
 
 - **Wiring:** the same Grove cable into the StickC's Grove port. Yellow is G32 (SDA) and white is G33 (SCL). The firmware turns on the port's 5 V.
 - **Flashing:** from the install page's StickC Plus button once a release includes it, or keep `dabwrong-stickc-plus.yaml` next to `dabwrong.yaml` and `dabwrong_logic.h` and run `esphome run firmware/dabwrong-stickc-plus.yaml`. In Home Assistant's ESPHome builder, put all three files in the esphome folder.
-- **Buttons:** button A (the big one under the screen) works like the Atom's face button: click for a profile, double-click to start it, hold to edit it. Button B on the side turns the buzzer on or off, the same as the Buzzer switch in Home Assistant; hold it for a second or more to turn the screen 180°.
+- **Buttons:** button A (the big one under the screen) works like the Atom's face button: click to pick a profile and make it the target, hold to edit it. Button B on the side turns the buzzer on or off, the same as the Buzzer switch in Home Assistant; hold it for a second or more to turn the screen 180°.
 - **Screen and power:** the screen goes dark after 2 minutes with nothing happening (Screen timeout in Home Assistant, 0 keeps it on), and any button or heat wakes it. Hold the power button on the left side for about 4 seconds, or press Power off in Home Assistant, to turn it off. A short press turns it on.
 - **Heat:** it has a LiPo battery inside and M5Stack rates it to 40 °C, so keep it well clear of the torch and the banger. It doesn't fit the printed shell; the sensor goes on its Grove cable.
 - **Not the StickC Plus2:** that model has no AXP192 and different pins, so this firmware isn't for it.
