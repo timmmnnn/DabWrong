@@ -1,5 +1,8 @@
-# DabWrong dashboard for Home Assistant (draft, 14 Dec 2026)
-# Built-in cards only, so nothing needs installing.
+# DabWrong dashboard for Home Assistant
+# Built-in cards only, so nothing needs installing. Works with every board: the Atom
+# Matrix, the AtomS3 and the M5StickC Plus. Cards for things only one board has (the
+# StickC's battery and screen, the cool-down countdown and the sensor limit warning
+# from newer firmware) hide themselves when the device doesn't have them.
 #
 # To use it: Settings > Dashboards > Add dashboard > New dashboard from scratch,
 # name it DabWrong, open it, then the pencil > three dots > Raw configuration editor,
@@ -7,9 +10,13 @@
 #
 # Entity ids assume the device keeps the firmware's friendly name "DabWrong".
 # If Home Assistant gives them a different prefix, search and replace "dabwrong_".
+# Two DabWrongs? Copy the view and change the copy's prefix (for example to
+# "dabwrong_stickc_"). In its Calibration section, also change "device: dabwrong" and
+# the lines marked "this device" to the same prefix without the trailing _.
 #
-# The guided calibration in the last section needs the package in
-# homeassistant/packages/dabwrong_calibration.yaml (see docs/home-assistant.md).
+# The Sessions section needs homeassistant/packages/dabwrong_sessions.yaml and the
+# guided calibration needs homeassistant/packages/dabwrong_calibration.yaml
+# (see docs/home-assistant.md).
 
 title: DabWrong
 views:
@@ -23,6 +30,17 @@ views:
         entity: sensor.dabwrong_state
         show_name: false
         show_icon: true
+      # Only on boards with a battery (the StickC Plus)
+      - type: entity
+        entity: sensor.dabwrong_battery
+        show_name: false
+        show_icon: true
+        visibility:
+          - condition: state
+            entity: sensor.dabwrong_battery
+            state_not:
+              - unavailable
+              - unknown
       - type: entity
         entity: binary_sensor.dabwrong_sensor_head_too_hot
         name: Sensor head
@@ -39,6 +57,18 @@ views:
           - type: heading
             heading: Banger
             icon: mdi:fire
+          # Only while the device isn't connected
+          - type: markdown
+            content: >-
+              <ha-alert alert-type="info"><b>DabWrong is offline.</b> Turn it on or plug it in,
+              and it reconnects by itself. A StickC Plus turns on with a short press of the
+              power button on its left side.</ha-alert>
+            visibility:
+              - condition: state
+                entity: sensor.dabwrong_state
+                state: unavailable
+            grid_options:
+              columns: 12
           # Only while Demo mode is on, so simulated readings never pass for real ones
           - type: conditional
             conditions:
@@ -55,11 +85,30 @@ views:
                 - type: toggle
             grid_options:
               columns: 12
+          # The GY-906-DCI stops at about 280 °C. Newer firmware says so itself
+          # (Reading at sensor limit); for older firmware the raw reading gives it away.
+          - type: markdown
+            content: >-
+              <ha-alert alert-type="warning"><b>At the sensor's limit.</b> The reading has
+              stopped at the top of what the sensor can measure, about 280 °C on a
+              GY-906-DCI, so the banger is at least this hot and may be hotter. The number
+              is right again once it cools below that.</ha-alert>
+            visibility:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity: binary_sensor.dabwrong_reading_at_sensor_limit
+                    state: "on"
+                  - condition: numeric_state
+                    entity: sensor.dabwrong_raw_sensor_reading
+                    above: 277
+            grid_options:
+              columns: 12
           - type: gauge
             entity: sensor.dabwrong_surface_temperature
             name: Surface
             min: 0
-            max: 400
+            max: 350
             grid_options:
               columns: 12
               rows: 4
@@ -76,6 +125,19 @@ views:
               icon: mdi:check-circle
               color: green
               hide_state: true
+            grid_options:
+              columns: 12
+          # Newer firmware: after the heat soak, the seconds until it cools into the
+          # ready window. Empty the rest of the time, so the tile hides.
+          - type: tile
+            entity: sensor.dabwrong_ready_in
+            name: Ready in
+            icon: mdi:timer-sand
+            color: amber
+            visibility:
+              - condition: numeric_state
+                entity: sensor.dabwrong_ready_in
+                above: 0
             grid_options:
               columns: 12
           - type: tile
@@ -96,6 +158,18 @@ views:
             features:
               - type: numeric-input
                 style: buttons
+            grid_options:
+              columns: 12
+          # A target the sensor can't reach would never alert
+          - type: markdown
+            content: >-
+              <ha-alert alert-type="info">This target is close to or above 280 °C, the most a
+              GY-906-DCI sensor can read, so DabWrong may never see it reached. A GY-906-BCI
+              reads higher.</ha-alert>
+            visibility:
+              - condition: numeric_state
+                entity: number.dabwrong_target_temperature
+                above: 275
             grid_options:
               columns: 12
           - type: tile
@@ -122,6 +196,42 @@ views:
             grid_options:
               columns: 12
               rows: 5
+
+      # ---------- Profiles ----------
+      # What the device's button picks: click to choose, double-click to start one,
+      # which sets the Target temperature.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Button profiles
+            icon: mdi:gesture-tap-button
+          - type: tile
+            entity: number.dabwrong_low_profile
+            name: Low (1)
+            color: green
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.dabwrong_medium_profile
+            name: Medium (2)
+            color: orange
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.dabwrong_high_profile
+            name: High (3)
+            color: red
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
 
       # ---------- Sessions ----------
       # Needs the session log package, homeassistant/packages/dabwrong_sessions.yaml
@@ -225,6 +335,7 @@ views:
                 style: buttons
             grid_options:
               columns: 12
+          # Cooling down suits a heat soak: overheat, then alert on the way down
           - type: tile
             entity: select.dabwrong_alert_when
             name: Alert when
@@ -241,9 +352,10 @@ views:
                 style: buttons
             grid_options:
               columns: 12
+          # On the StickC Plus these two are the screen's brightness and the screen on or off
           - type: tile
             entity: number.dabwrong_led_brightness
-            name: LED brightness
+            name: Brightness (LEDs or screen)
             features:
               - type: numeric-input
                 style: slider
@@ -251,7 +363,7 @@ views:
               columns: 12
           - type: tile
             entity: switch.dabwrong_led_alerts
-            name: LED alerts
+            name: LEDs or screen
             features:
               - type: toggle
             grid_options:
@@ -283,9 +395,96 @@ views:
             grid_options:
               columns: 12
 
+      # ---------- StickC Plus ----------
+      # Only for boards with a battery and screen. Hidden on the Atom Matrix and AtomS3.
+      - type: grid
+        visibility:
+          - condition: state
+            entity: sensor.dabwrong_battery
+            state_not:
+              - unavailable
+              - unknown
+        cards:
+          - type: heading
+            heading: Battery and screen
+            icon: mdi:battery-high
+          - type: tile
+            entity: sensor.dabwrong_battery
+            name: Battery
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: binary_sensor.dabwrong_charging
+            name: Charging
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.dabwrong_battery_voltage
+            name: Battery voltage
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: number.dabwrong_screen_timeout
+            name: Screen timeout (0 keeps it on)
+            features:
+              - type: numeric-input
+                style: buttons
+            visibility:
+              - condition: state
+                entity: number.dabwrong_screen_timeout
+                state_not: unavailable
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: switch.dabwrong_auto_flip_screen
+            name: Auto-flip screen
+            features:
+              - type: toggle
+            visibility:
+              - condition: state
+                entity: switch.dabwrong_auto_flip_screen
+                state_not: unavailable
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: button.dabwrong_flip_screen
+            name: Flip screen
+            icon: mdi:screen-rotation
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.dabwrong_flip_screen
+            visibility:
+              - condition: state
+                entity: button.dabwrong_flip_screen
+                state_not: unavailable
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: button.dabwrong_power_off
+            name: Power off
+            icon: mdi:power
+            color: red
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.dabwrong_power_off
+              confirmation:
+                text: Turn DabWrong off? A short press of its power button turns it back on.
+            visibility:
+              - condition: state
+                entity: button.dabwrong_power_off
+                state_not: unavailable
+            grid_options:
+              columns: 12
+
       # ---------- Calibration ----------
       # The guided part needs homeassistant/packages/dabwrong_calibration.yaml.
       # Without it, the steps say so and the manual tiles below still work.
+      # One set of points is shared by every DabWrong you have: "device" says whose
+      # entities the buttons read and set (the entity id prefix without its trailing _).
       - type: grid
         column_span: 3
         cards:
@@ -296,15 +495,16 @@ views:
             content: |
               **Once per banger and position.** You need an IR gun set to emissivity 0.95 and °C, or a thermocouple touching the banger floor.
 
-              1. Heat the banger, then let it cool.
-              2. At about **300 °C**, take a reading with your gun and press **Capture point 1** at the same moment. Type the gun's reading into **Reference 1**.
-              3. Do the same at about **250 °C** and **200 °C** for points 2 and 3. One point is enough for the offset. Three points also check the emissivity.
+              1. Heat the banger past 280 °C, then let it cool.
+              2. At about **270 °C**, take a reading with your gun and press **Capture point 1** at the same moment. Type the gun's reading into **Reference 1**.
+              3. Do the same at about **230 °C** and **190 °C** for points 2 and 3. One point is enough for the offset. Three points also check the emissivity.
               4. Read the result below, then press **Apply**. Nothing on DabWrong changes until you do.
+
+              Stay below about 280 °C: a GY-906-DCI can't read higher, so a point taken there is refused.
 
               Now: **{{ states('sensor.dabwrong_surface_temperature') }} °C** shown, **{{ states('sensor.dabwrong_raw_sensor_reading') }} °C** raw.
             grid_options:
               columns: 12
-
           # Point 1
           - type: tile
             entity: script.dabwrong_cal_capture
@@ -316,11 +516,13 @@ views:
               perform_action: script.dabwrong_cal_capture
               data:
                 point: 1
+                device: dabwrong
             icon_tap_action:
               action: perform-action
               perform_action: script.dabwrong_cal_capture
               data:
                 point: 1
+                device: dabwrong
             grid_options:
               columns: 6
           - type: tile
@@ -344,11 +546,13 @@ views:
               perform_action: script.dabwrong_cal_capture
               data:
                 point: 2
+                device: dabwrong
             icon_tap_action:
               action: perform-action
               perform_action: script.dabwrong_cal_capture
               data:
                 point: 2
+                device: dabwrong
             grid_options:
               columns: 6
           - type: tile
@@ -372,11 +576,13 @@ views:
               perform_action: script.dabwrong_cal_capture
               data:
                 point: 3
+                device: dabwrong
             icon_tap_action:
               action: perform-action
               perform_action: script.dabwrong_cal_capture
               data:
                 point: 3
+                device: dabwrong
             grid_options:
               columns: 6
           - type: tile
@@ -393,11 +599,15 @@ views:
           - type: markdown
             content: |
               {% set s = 'sensor.dabwrong_calibration' %}
+              {%- set me = 'dabwrong' %}{# this device #}
               {%- set st = states(s) %}
+              {%- set whose = state_attr(s, 'device') or 'dabwrong' %}
               {%- if st in ['unknown', 'unavailable'] %}
               The guided steps need the calibration package from homeassistant/packages/dabwrong_calibration.yaml. Until it's installed, set Emissivity and Temperature offset by hand below.
               {%- elif st == 'No points yet' %}
               No points yet. Capture a point and type in its reference reading to see the result here.
+              {%- elif whose != me %}
+              The saved points belong to your other DabWrong ({{ device_attr(device_id('sensor.' ~ whose ~ '_state'), 'name') or whose }}). Capturing a point here clears them and starts again for this one.
               {%- else %}
               | Point | Reference | DabWrong | Gap |
               | --- | --- | --- | --- |
@@ -405,7 +615,9 @@ views:
               | {{ r.point }} | {{ r.reference }} °C | {{ r.dabwrong }} °C | {{ '%+.1f' | format(r.gap) }} °C |
               {%- endfor %}
 
-              {% if st == 'Settings match' -%}
+              {% if st == 'Retake points' -%}
+              **These points can't be used.**
+              {%- elif st == 'Settings match' -%}
               **Your settings already fit these points.** Check again next session, then press Clear points.
               {%- elif st == 'Offset change suggested' -%}
               **Set the offset to {{ state_attr(s, 'offset_suggested') }} °C** (it's {{ state_attr(s, 'offset_now') }} °C now). Press **Apply offset**.
@@ -435,6 +647,9 @@ views:
               - condition: state
                 entity: sensor.dabwrong_calibration
                 state: Emissivity change suggested
+              - condition: state
+                entity: input_text.dabwrong_cal_device
+                state: dabwrong  # this device
             grid_options:
               columns: 6
           - type: tile
@@ -454,6 +669,9 @@ views:
                 state:
                   - Offset change suggested
                   - Emissivity change suggested
+              - condition: state
+                entity: input_text.dabwrong_cal_device
+                state: dabwrong  # this device
             grid_options:
               columns: 6
           - type: tile

@@ -16,7 +16,11 @@
 # homeassistant/dashboard.yaml. Full steps: docs/placement-and-calibration.md
 #
 # Entity ids assume the device keeps the firmware's friendly name "DabWrong".
-# If yours differ, search and replace "dabwrong_" here and in the dashboard.
+# More than one DabWrong: the points are shared, and each capture says whose they are
+# (input_text.dabwrong_cal_device, the device's entity id prefix such as "dabwrong" or
+# "dabwrong_stickc"). The Apply buttons then set that device. Capturing on another
+# device clears the old points first. Add the other device's Emissivity and Temperature
+# offset to the trigger list below so the result updates when they change.
 
 # ---------- Points ----------
 # Reference: what your IR gun or thermocouple read. 0 means the point is empty.
@@ -96,11 +100,21 @@ input_number:
     step: 0.1
     mode: box
 
+# Whose points these are: the entity id prefix of the device they came from, without
+# the trailing _. Set by the capture script; empty means "dabwrong".
+input_text:
+  dabwrong_cal_device:
+    name: DabWrong calibration device
+    icon: mdi:thermometer-probe
+    max: 64
+
 # ---------- The working-out ----------
 # Uses the same emissivity correction as the firmware, applied to the raw readings
 # you captured, so the result doesn't depend on what the offset or emissivity were
 # set to when you took the points.
 #
+# - A point taken at the sensor's limit (raw 277 °C or more) isn't a real reading:
+#   the status is Retake points and nothing can be applied.
 # - One point, or points that agree: offset = average of (reference - DabWrong).
 # - Two or three points at least 40 °C apart whose gap changes with heat by more
 #   than 3 °C: it tries every emissivity from 0.50 to 1.00 in the firmware's
@@ -124,6 +138,7 @@ template:
           - input_number.dabwrong_cal_head_1
           - input_number.dabwrong_cal_head_2
           - input_number.dabwrong_cal_head_3
+          - input_text.dabwrong_cal_device
           - number.dabwrong_emissivity
           - number.dabwrong_temperature_offset
     actions:
@@ -144,8 +159,10 @@ template:
                    'spread': (ns.gaps | max) - (ns.gaps | min),
                    'gaps': ns.gaps} | to_json -}}
             {%- endmacro -%}
-            {%- set e_now = states('number.dabwrong_emissivity') | float(0.95) -%}
-            {%- set off_now = states('number.dabwrong_temperature_offset') | float(0) -%}
+            {%- set d = states('input_text.dabwrong_cal_device') | trim -%}
+            {%- set dev = d if d and d not in ['unknown', 'unavailable'] else 'dabwrong' -%}
+            {%- set e_now = states('number.' ~ dev ~ '_emissivity') | float(0.95) -%}
+            {%- set off_now = states('number.' ~ dev ~ '_temperature_offset') | float(0) -%}
             {%- set ns = namespace(pts=[]) -%}
             {%- for i in [1, 2, 3] -%}
               {%- set ref = states('input_number.dabwrong_cal_reference_' ~ i) | float(0) -%}
@@ -157,7 +174,7 @@ template:
             {%- endfor -%}
             {%- set n = ns.pts | count -%}
             {%- if n == 0 -%}
-              {{ {'status': 'No points yet', 'points': 0} }}
+              {{ {'status': 'No points yet', 'points': 0, 'device': dev} }}
             {%- else -%}
               {%- set refs = ns.pts | map(attribute='ref') | list -%}
               {%- set span = (refs | max) - (refs | min) -%}
@@ -202,6 +219,11 @@ template:
               {%- else -%}
                 {%- set note = '' -%}
               {%- endif -%}
+              {%- set capped = ns.pts | selectattr('raw', '>=', 277) | map(attribute='point') | list -%}
+              {%- if capped | count > 0 -%}
+                {%- set status = 'Retake points' -%}
+                {%- set note = "Point " ~ (capped | join(" and ")) ~ " was taken at the sensor's limit (about 280 °C on a GY-906-DCI), so it isn't a real reading. Clear the points and retake them below 275 °C. " ~ note -%}
+              {%- endif -%}
               {{ {'status': status, 'points': n, 'span': span | round(1),
                   'emissivity_now': e_now, 'offset_now': off_now,
                   'offset_suggested': offset_now, 'spread_now': now.spread | round(1),
@@ -209,7 +231,7 @@ template:
                   'emissivity_suggested': best.e if suggest_e else e_now,
                   'offset_with_emissivity': offset_fit if suggest_e else offset_now,
                   'spread_with_emissivity': best.spread | round(1),
-                  'rows': ns2.rows, 'note': note} }}
+                  'rows': ns2.rows, 'note': note, 'device': dev} }}
             {%- endif -%}
     sensor:
       - name: DabWrong calibration
@@ -217,6 +239,7 @@ template:
         icon: mdi:ruler
         state: "{{ cal.status }}"
         attributes:
+          device: "{{ cal.device | default('dabwrong') }}"
           points: "{{ cal.points }}"
           temperature_span: "{{ cal.span | default(0) }}"
           emissivity_now: "{{ cal.emissivity_now | default(none) }}"
@@ -234,7 +257,9 @@ template:
 script:
   dabwrong_cal_capture:
     alias: DabWrong calibration capture
-    description: Stores DabWrong's raw reading and sensor head temperature for one point.
+    description: >-
+      Stores a DabWrong's raw reading and sensor head temperature for one point. Points from
+      another device are cleared first.
     icon: mdi:camera-timer
     mode: queued
     fields:
@@ -248,16 +273,46 @@ script:
             min: 1
             max: 3
             mode: box
+      device:
+        name: Device
+        description: The device's entity id prefix, without the trailing _
+        default: dabwrong
+        selector:
+          text: {}
     sequence:
       - variables:
-          raw: "{{ states('sensor.dabwrong_raw_sensor_reading') }}"
-          head: "{{ states('sensor.dabwrong_sensor_head_temperature') }}"
+          dev: "{{ device | default('dabwrong', true) | trim }}"
+          raw: "{{ states('sensor.' ~ dev ~ '_raw_sensor_reading') }}"
+          head: "{{ states('sensor.' ~ dev ~ '_sensor_head_temperature') }}"
+          stored: "{{ states('input_text.dabwrong_cal_device') | trim }}"
       - if:
           - condition: template
             value_template: "{{ not (raw | is_number and head | is_number) }}"
         then:
           - stop: DabWrong isn't reporting a reading. Check it's online.
             error: true
+      # A GY-906-DCI stops at about 280 °C, so a reading up there isn't the real one
+      - if:
+          - condition: template
+            value_template: "{{ raw | float >= 277 or is_state('binary_sensor.' ~ dev ~ '_reading_at_sensor_limit', 'on') }}"
+        then:
+          - stop: The reading is at the sensor's limit. Let the banger cool below 275 °C, then capture.
+            error: true
+      # Points from another device don't mix with this one's
+      - if:
+          - condition: template
+            value_template: "{{ (stored or 'dabwrong') != dev }}"
+        then:
+          - action: script.dabwrong_cal_clear
+      - if:
+          - condition: template
+            value_template: "{{ stored != dev }}"
+        then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.dabwrong_cal_device
+            data:
+              value: "{{ dev }}"
       - action: input_number.set_value
         target:
           entity_id: "input_number.dabwrong_cal_raw_{{ point | int }}"
@@ -277,15 +332,23 @@ script:
     sequence:
       - variables:
           offset: "{{ state_attr('sensor.dabwrong_calibration', 'offset_suggested') }}"
+          dev: "{{ state_attr('sensor.dabwrong_calibration', 'device') or 'dabwrong' }}"
       - if:
           - condition: template
             value_template: "{{ not offset | is_number }}"
         then:
           - stop: There's no calibration point to work from yet.
             error: true
+      - if:
+          - condition: state
+            entity_id: sensor.dabwrong_calibration
+            state: Retake points
+        then:
+          - stop: A point was taken at the sensor's limit. Clear the points and retake them.
+            error: true
       - action: number.set_value
         target:
-          entity_id: number.dabwrong_temperature_offset
+          entity_id: "number.{{ dev }}_temperature_offset"
         data:
           value: "{{ offset }}"
 
@@ -300,20 +363,28 @@ script:
           suggest: "{{ state_attr('sensor.dabwrong_calibration', 'suggest_emissivity') }}"
           emissivity: "{{ state_attr('sensor.dabwrong_calibration', 'emissivity_suggested') }}"
           offset: "{{ state_attr('sensor.dabwrong_calibration', 'offset_with_emissivity') }}"
+          dev: "{{ state_attr('sensor.dabwrong_calibration', 'device') or 'dabwrong' }}"
       - if:
           - condition: template
             value_template: "{{ not (suggest is true and emissivity | is_number and offset | is_number) }}"
         then:
           - stop: There's no emissivity change to apply.
             error: true
+      - if:
+          - condition: state
+            entity_id: sensor.dabwrong_calibration
+            state: Retake points
+        then:
+          - stop: A point was taken at the sensor's limit. Clear the points and retake them.
+            error: true
       - action: number.set_value
         target:
-          entity_id: number.dabwrong_emissivity
+          entity_id: "number.{{ dev }}_emissivity"
         data:
           value: "{{ emissivity }}"
       - action: number.set_value
         target:
-          entity_id: number.dabwrong_temperature_offset
+          entity_id: "number.{{ dev }}_temperature_offset"
         data:
           value: "{{ offset }}"
 
