@@ -786,6 +786,61 @@ TEST(editing_steps_by_five_inside_the_setting_range) {
   CHECK(std::isnan(adjust_profile_temp(NAN, PROFILE_STEP)));
 }
 
+TEST(passing_up_through_the_window_is_still_heating) {
+  const float band = 0.3f, nearly = 15;
+  // Cooling down (the default): rising through the window reads HEATING, in blue
+  CHECK_EQ(screen_state(ZONE_READY, 250, 250, 8, 3.0f, band, nearly).label, "HEATING");
+  CHECK_EQ((int) screen_state(ZONE_READY, 250, 250, 8, 3.0f, band, nearly).accent, (int) ACCENT_BLUE);
+  // Holding or cooling in the window: READY
+  CHECK_EQ(screen_state(ZONE_READY, 250, 250, 8, 0.1f, band, nearly).label, "READY");
+  CHECK_EQ(screen_state(ZONE_READY, 250, 250, 8, -2.0f, band, nearly).label, "READY");
+  // Heating up or Both: rising through the window is READY, as those alerts say
+  CHECK_EQ(screen_state(ZONE_READY, 250, 250, 8, 3.0f, band, nearly, ALERT_HEATING_UP).label, "READY");
+  CHECK_EQ(screen_state(ZONE_READY, 250, 250, 8, 3.0f, band, nearly, ALERT_BOTH).label, "READY");
+}
+
+TEST(countdown_to_ready_only_while_cooling_above_the_window) {
+  // 30 °C above the top of the window (258), cooling 1.5 °C a second: 20 seconds
+  CHECK_NEAR(seconds_to_ready(288, 250, 8, -1.5f), 20, 0.01);
+  // Heating up, holding, or already in or below the window: no countdown
+  CHECK(std::isnan(seconds_to_ready(288, 250, 8, 2.0f)));
+  CHECK(std::isnan(seconds_to_ready(288, 250, 8, -0.1f)));
+  CHECK(std::isnan(seconds_to_ready(255, 250, 8, -1.5f)));
+  CHECK(std::isnan(seconds_to_ready(200, 250, 8, -1.5f)));
+  CHECK(std::isnan(seconds_to_ready(NAN, 250, 8, -1.5f)));
+  // Too far off to say
+  CHECK(std::isnan(seconds_to_ready(390, 250, 8, -0.2f)));
+  // Shown as whole seconds under 10, then in steps of 5
+  CHECK_EQ(countdown_shown(0.2f), 1);
+  CHECK_EQ(countdown_shown(7.3f), 8);
+  CHECK_EQ(countdown_shown(11.0f), 15);
+  CHECK_EQ(countdown_shown(20.0f), 20);
+  CHECK_EQ(countdown_shown(NAN), -1);
+}
+
+TEST(a_stuck_hot_reading_counts_as_the_sensor_limit) {
+  float last = NAN;
+  int still = 0;
+  // A banger heating up: never the limit
+  for (float t = 150; t < 279; t += 3) CHECK(!track_sensor_limit(last, still, t));
+  // Stuck at 280.2: the limit after a second's worth of readings
+  CHECK(!track_sensor_limit(last, still, 280.2f));
+  for (int i = 1; i < LIMIT_STILL_READS; i++) CHECK(!track_sensor_limit(last, still, 280.2f));
+  CHECK(track_sensor_limit(last, still, 280.2f));
+  CHECK(track_sensor_limit(last, still, 280.21f));
+  // Cooling again: no longer the limit at once
+  CHECK(!track_sensor_limit(last, still, 276.0f));
+  // A hot reading that wobbles a little never counts
+  float wl = NAN;
+  int ws = 0;
+  for (int i = 0; i < 40; i++) CHECK(!track_sensor_limit(wl, ws, 300.0f + ((i % 2) ? 0.3f : -0.3f)));
+  // Still but cool, or no reading: never the limit
+  float cl = NAN;
+  int cs = 0;
+  for (int i = 0; i < 20; i++) CHECK(!track_sensor_limit(cl, cs, 25.0f));
+  CHECK(!track_sensor_limit(cl, cs, NAN));
+}
+
 TEST(edit_mode_shows_the_temperature_over_and_over) {
   // Holds the first digit, scrolls the rest, then starts again, never a blank grid
   const int ms = 90;

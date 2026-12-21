@@ -3,7 +3,7 @@
 | Part | Notes | Cost |
 | --- | --- | --- |
 | M5Stack Atom Matrix | controller and display | owned |
-| GY-906-DCI board (MLX90614, 5°) | AliExpress; long black lens tube; 4-pin header to solder | US$23.95 |
+| GY-906-BCI board (MLX90614, 5°) | long black lens tube; 4-pin header to solder. The DCI (medical) version also works but stops reading at about 280 °C | US$23.95 |
 | Grove to female jumper cable, about 20 cm | sensor to the Matrix | owned |
 | Passive buzzer, 3.3 V | optional, for sound on the device | optional |
 | Aluminium tube, about 10 mm inside, 20 to 30 mm long | heat sink and hood for the sensor | optional |

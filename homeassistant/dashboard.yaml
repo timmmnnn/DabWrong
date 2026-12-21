@@ -436,17 +436,6 @@ views:
             grid_options:
               columns: 12
           - type: tile
-            entity: switch.dabwrong_auto_flip_screen
-            name: Auto-flip screen
-            features:
-              - type: toggle
-            visibility:
-              - condition: state
-                entity: switch.dabwrong_auto_flip_screen
-                state_not: unavailable
-            grid_options:
-              columns: 6
-          - type: tile
             entity: button.dabwrong_flip_screen
             name: Flip screen
             icon: mdi:screen-rotation
@@ -460,7 +449,7 @@ views:
                 entity: button.dabwrong_flip_screen
                 state_not: unavailable
             grid_options:
-              columns: 6
+              columns: 12
           - type: tile
             entity: button.dabwrong_power_off
             name: Power off
