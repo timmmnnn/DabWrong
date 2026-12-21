@@ -32,6 +32,15 @@
 substitutions:
   buzzer_pin: GPIO2     # the StickC Plus's own buzzer
   screen_rotation: "0"  # 0 with button A below the screen; 180 to turn it upside down
+  # Reading steady: the surface reading stays within this many °C (top to bottom) for
+  # this many seconds, so a calibration point can be taken
+  steady_seconds: "30"
+  steady_band: "3.0"
+  # Sensor running warm: the chip's own temperature above this, or rising faster than
+  # head_rise °C a minute. The MLX90614's medical accuracy is specified up to 40 °C, and a
+  # head that's warming fast reads off while heat spreads unevenly across it.
+  head_warm: "40"
+  head_rise: "1.0"
 
 packages:
   dabwrong: !include dabwrong.yaml
@@ -87,6 +96,21 @@ i2c:
     frequency: 400kHz
 
 binary_sensor:
+  # The surface reading has held within steady_band °C for steady_seconds: safe to take a
+  # calibration point. Shown as "Steady" on the screen.
+  - platform: template
+    id: reading_steady
+    name: Reading steady
+    icon: mdi:target
+    entity_category: diagnostic
+
+  # The sensor chip is warmer than head_warm, or warming faster than head_rise °C a minute
+  - platform: template
+    id: head_warm_flag
+    name: Sensor running warm
+    device_class: heat
+    entity_category: diagnostic
+
   # Button A, the big button under the screen (G37). A press while the screen is dark
   # only wakes it.
   - id: !extend front_button
@@ -309,6 +333,16 @@ button:
           axp->write_byte(0x32, v | 0x80);   // AXP192: all outputs off
 
 sensor:
+  # How fast the sensor chip's own temperature is changing, over the last 30 seconds
+  - platform: template
+    id: head_rate
+    name: Sensor head warming rate
+    icon: mdi:thermometer-chevron-up
+    unit_of_measurement: "°C/min"
+    accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+
   # Two I2C buses here, so name the sensor's
   - id: !extend mlx_sensor
     i2c_id: bus_grove
@@ -334,6 +368,48 @@ sensor:
     update_interval: never
 
 interval:
+  # Reading steady and Sensor running warm, once a second
+  - interval: 1s
+    then:
+      - lambda: |-
+          static float buf[${steady_seconds}];
+          static int count = 0, next = 0;
+          const int N = ${steady_seconds};
+          const float t = id(surface_c);
+          if (std::isnan(t)) {
+            count = 0;
+          } else {
+            buf[next] = t;
+            next = (next + 1) % N;
+            if (count < N) count++;
+          }
+          bool steady = false;
+          if (count == N) {
+            float lo = buf[0], hi = buf[0];
+            for (int i = 1; i < N; i++) { lo = std::min(lo, buf[i]); hi = std::max(hi, buf[i]); }
+            steady = hi - lo <= ${steady_band};
+          }
+          if (!id(reading_steady).has_state() || id(reading_steady).state != steady)
+            id(reading_steady).publish_state(steady);
+
+          // The chip's own temperature: how warm, and how fast it's rising
+          static float head_then = NAN;
+          static uint32_t head_then_ms = 0;
+          const float head = id(head_temp).state;
+          const uint32_t now = millis();
+          if (std::isnan(head_then)) { head_then = head; head_then_ms = now; }
+          else if (now - head_then_ms >= 30000) {
+            const float rate = (head - head_then) / ((now - head_then_ms) / 60000.0f);
+            head_then = head;
+            head_then_ms = now;
+            id(head_rate).publish_state(rate);
+          }
+          const float rate = id(head_rate).state;
+          const bool warm = (!std::isnan(head) && head > ${head_warm})
+              || (!std::isnan(rate) && rate > ${head_rise});
+          if (!id(head_warm_flag).has_state() || id(head_warm_flag).state != warm)
+            id(head_warm_flag).publish_state(warm);
+
   # Screen timeout: heat, an alert, a profile on show or demo mode keep the screen on
   - interval: 1s
     then:
@@ -399,7 +475,7 @@ font:
       weight: 600
     id: font_small
     size: 14
-    glyphs: " %+-.0123456789°±BCDHMRSTUabcdefghiklmnoprstuy"
+    glyphs: " %+-.0123456789°±BCDHMRSTUabcdefghiklmnoprstuwy"
 
 display:
   - platform: mipi_spi
@@ -556,3 +632,7 @@ display:
         it.printf(38, 226, id(font_small), ink, TextAlign::CENTER_LEFT, "%.0f%%", bat);
       }
       if (!id(sound_on).state) it.print(W - 10, 226, id(font_small), ink, TextAlign::CENTER_RIGHT, "Muted");
+
+      // Calibration help: "Steady" once the reading has held still, or a warm-sensor note
+      if (have_t && id(reading_steady).state) it.print(cx, 188, id(font_small), ink, TextAlign::CENTER, "Steady");
+      else if (id(head_warm_flag).state && blink) it.print(cx, 188, id(font_small), ink, TextAlign::CENTER, "Sensor warm");

@@ -143,8 +143,8 @@ inline float correct_emissivity(float x, float e, float ambient) {
 // by more than LIMIT_STILL_C for LIMIT_STILL_READS readings in a row counts as the
 // sensor's limit: the true temperature is that or more.
 inline constexpr float LIMIT_FLOOR_C = 200;    // only hotter readings can be the limit
-inline constexpr float LIMIT_STILL_C = 0.05f;  // the sensor's resolution is 0.02 °C
-inline constexpr int LIMIT_STILL_READS = 4;    // 1 second at 4 readings a second
+inline constexpr float LIMIT_STILL_C = 0.015f; // under one 0.02 °C step: only a flat-lined reading
+inline constexpr int LIMIT_STILL_READS = 8;    // 2 seconds at 4 readings a second
 
 // Feed it each raw reading, with the last reading and the count of still readings kept
 // between calls (two globals in the firmware); true while the sensor is stuck at its limit.
