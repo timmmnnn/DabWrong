@@ -40,13 +40,13 @@ Press the whole face of the Atom Matrix.
 
 Change the three temperatures on the device (hold the button) or in Home Assistant (on the device page under Configuration) to suit your banger and your calibration. The ready window and alerts stay as you set them. Picking a profile is the same as typing its temperature into Target temperature, so Home Assistant and the dashboard follow it. Profile in Home Assistant shows the one picked on the device, and choosing one there picks it on the device too. After a restart the target goes back to the picked profile's temperature.
 
-On the M5StickC Plus, button A (the big one under the screen) does all of this. Button B on the side turns the buzzer on or off straight away, and the screen shows Muted along the bottom while it's off. Hold button B for one to five seconds to turn the screen 180°, so it reads the right way up when the stick is mounted upside down; it stays that way after a restart. Flip screen in Home Assistant does the same.
+On the M5StickC Plus, button A (the big one under the screen) does all of this. Button B on the side turns the buzzer on or off straight away, and the screen shows Muted along the bottom while it's off. Every click of button A acts as soon as you let go, so each click moves on one profile with its own beep however fast you press; there's no double click. While you edit a profile, tap button A to add 5 °C and press button B to take 5 °C off. Hold button B for one to five seconds to turn the screen 180°, so it reads the right way up when the stick is mounted upside down; it stays that way after a restart. Flip screen in Home Assistant does the same.
 
 On the M5StickC Plus and the AtomS3, the first click only shows the profile in use, with "Press again to change", and changes nothing. Clicks while it's on show (4 seconds) pick the next profile. Clicks that stop an alert, and taps while editing, work as above.
 
 While you calibrate, the StickC and the AtomS3 say "Steady" on the screen once the reading has held within 3 °C for 30 seconds, which is the moment to take a point.
 
-A single click waits a moment before it acts, to tell it apart from a double tap in edit mode. The profile dots need LED alerts on; the beep needs the buzzer.
+On the Atoms, a single click waits a moment before it acts, to tell it apart from a double tap in edit mode. The profile dots need LED alerts on; the beep needs the buzzer.
 
 ## Sounds
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- StickC Plus: button A no longer has a double click. Each click acts as soon as you let go, so cycling profiles fast moves one profile per click, each with its own beep (before, a quick tap under 50 ms was ignored and two quick taps counted as a double click). A new profile beep cuts off the one playing, so the latest profile is always the one you hear. While editing a profile, button B now takes 5 °C off (button A still adds 5), and the edit screen says Side button -5. The Atoms keep their double click.
 - StickC Plus and AtomS3: the first click of the button, which shows the profile in use, now plays that profile's own beep. Its old tone was a 40 ms blip that was easy to miss, so the first click seemed silent.
 - Fixed: a double click on the device moves on two profiles, but only the second profile's beep was heard, because it cut the first one off as it started. The two beeps now play one after the other. The StickC's layout click also never played (RTTTL doesn't allow d=64); it now does.
 - Follow GitHub from the ESPHome builder: a new `logic_header` substitution in dabwrong.yaml lets a build that pulls the firmware from this repo as a package use the repo's dabwrong_logic.h, even when an older copy sits in the ESPHome folder. docs/build-guide.md shows the short YAML, which keeps the device's name, key and Wi-Fi. Builds that keep dabwrong_logic.h next to the YAML are unchanged.
