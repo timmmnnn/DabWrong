@@ -37,6 +37,10 @@ def heroes():
 def rig():
     im = bl('rig')
     save(rounded(im.resize((1760, round(im.height * 1760 / im.width)), Image.LANCZOS), 34), 'under-the-rig.png')
+def stickc():
+    im = bl('stickc')
+    im = im.crop((round(im.width * 0.12), 0, im.width, im.height))
+    save(rounded(im.resize((1760, round(im.height * 1760 / im.width)), Image.LANCZOS), 34), 'stickc-stand.png')
 
 STATES = [('idle', 'Idle', 'Dim dot: on, below 60 °C'), ('heat', 'Heating', 'Blue fills as it heats'),
           ('hot', 'Too hot', 'Red empties as it cools'), ('nearly', 'Nearly there', 'Amber within 15 °C'),
