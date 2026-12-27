@@ -1,11 +1,13 @@
 # Everyday use
 
 1. Heat the banger as usual.
-2. Watch the grid, or wait for your phone.
-3. Dab when the grid flashes green.
-4. With the dunk alarm on, clean the banger when the grid flashes cyan.
+2. Watch the grid or the screen, or wait for your phone.
+3. Dab when the Atom Matrix's grid flashes green, or the AtomS3 or StickC Plus screen flashes white (green in the AtomS3's Classic layout).
+4. With the dunk alarm on, clean the banger when the grid or the screen turns cyan.
 
 ## The LED grid
+
+This is the Atom Matrix. The README shows the [AtomS3](../README.md#prefer-a-screen-use-an-atoms3) and [StickC Plus](../README.md#got-an-m5stickc-plus) screens.
 
 | Grid | Meaning |
 | --- | --- |
@@ -131,4 +133,4 @@ Demo mode is always off after a restart. It needs no sensor; if one is fitted, i
 
 - Wipe the lens with isopropyl alcohol on a cotton bud when readings drift.
 - Cap the sensor tube between sessions.
-- Keep the Atom Matrix itself away from the torch and the rig.
+- Keep the board itself away from the torch and the rig.

@@ -16,6 +16,10 @@ The tick grid: the Atom Matrix's 5 × 5 face with a green tick lit, beside the w
 
 The wordmark text is outlined to shapes, so the files need no font installed. Keep clear space around the logo of at least half the tile's width, and don't recolour the tick: it is always ready green.
 
+## Pictures
+
+DabWrong runs on three boards, so a picture of the project as a whole shows all three: Atom Matrix, AtomS3 and M5StickC Plus. One board on its own is fine where the text is about that board. Say when a picture is a render, and which boards have run on real hardware.
+
 ## Name
 
 Write it as **DabWrong**: one word, capital D and W. Never "Dab Wrong", "Dabwrong" or "DABWRONG" in text. Use `dabwrong` for the device name, repo, entity ids and file names.

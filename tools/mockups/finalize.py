@@ -1,14 +1,9 @@
-import json, os, sys, io
+import json, os, sys
 from PIL import Image, ImageDraw, ImageFilter
-import cairosvg
 from compose import font, card, rounded_mask, shadow, BLACK, WHITE, BLUE, GREEN, AMBER, RED, CYAN, GREY
 from bloom import bloom
 R = 'build'; O = sys.argv[1] if len(sys.argv) > 1 else 'media'
 os.makedirs(O, exist_ok=True)
-from compose import REPO
-LOGO = os.path.join(REPO, 'brand/logo') + '/'
-def svg(path, width):
-    return Image.open(io.BytesIO(cairosvg.svg2png(url=path, output_width=width))).convert('RGBA')
 def bl(name):
     src, m = f'{R}/{name}.png', f'{R}/{name}_m.png'
     dst = f'{R}/{name}_b.png'
@@ -30,10 +25,6 @@ def rounded(im, r=36):
 from PIL import ImageChops
 def ImageChops_mul(a, b): return ImageChops.multiply(a, b)
 
-def heroes():
-    for t in ('light', 'dark'):
-        im = bl(f'hero-{t}')
-        save(rounded(im.resize((1760, round(im.height * 1760 / im.width)), Image.LANCZOS), 34), f'hero-{t}.png')
 def rig():
     im = bl('rig')
     save(rounded(im.resize((1760, round(im.height * 1760 / im.width)), Image.LANCZOS), 34), 'under-the-rig.png')
@@ -112,31 +103,6 @@ def exploded():
         d.text((lx, ty), t1, font=font('u', 30, 700), fill=BLACK)
         d.text((lx, ty + 42), t2, font=font('f', 26, 500), fill=(96, 102, 112))
     save(bg, 'exploded.png')
-
-def social():
-    W, H = 1280, 640
-    bg = Image.new('RGBA', (W, H), (12, 13, 17, 255))
-    im = bl('hero-dark')
-    # right side: the device
-    crop_w = round(im.height * 0.62 * 1.0)
-    sc = H / (im.height * 0.86)
-    hi = im.resize((round(im.width * sc), round(im.height * sc)), Image.LANCZOS)
-    cx = round(hi.width * 0.50); cy = round(hi.height * 0.50)
-    part = hi.crop((cx - 380, cy - 320, cx + 380, cy + 320))
-    # fade left edge
-    m = Image.linear_gradient('L').rotate(90).resize(part.size)
-    m = Image.eval(m, lambda v: min(255, int((255 - v) * 2.2)))
-    part.putalpha(m)
-    bg.alpha_composite(part, (W - part.width + 40, 0))
-    logo = svg(LOGO + 'dabwrong-logo-white.svg', 430)
-    bg.alpha_composite(logo, (72, 96))
-    d = ImageDraw.Draw(bg)
-    d.text((72, 270), 'Named wrong.', font=font('u', 58, 800), fill=WHITE)
-    d.text((72, 344), 'Reads right.', font=font('u', 58, 800), fill=WHITE)
-    d.text((74, 450), 'A DIY infrared dab thermometer.', font=font('f', 30, 500), fill=(200, 206, 216))
-    d.text((74, 492), 'M5Stack Atom Matrix · ESPHome · Home Assistant', font=font('f', 26, 500), fill=(140, 148, 160))
-    bg.convert('RGB').save(f'{O}/social-preview.png', optimize=True)
-    print('social', os.path.getsize(f'{O}/social-preview.png') // 1024)
 
 if __name__ == '__main__':
     for f in sys.argv[2:]:

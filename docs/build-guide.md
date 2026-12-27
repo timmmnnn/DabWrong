@@ -1,6 +1,6 @@
 # Build guide
 
-This guide goes from a pile of parts to the first reading in Home Assistant, then into the printed shell and under the rig. It covers both boards: the **Atom Matrix** (5 × 5 LED grid) and the **AtomS3** (small screen). Where they differ, the step says so.
+This guide goes from a pile of parts to the first reading in Home Assistant, then into the printed shell and under the rig. It covers all three boards: the **Atom Matrix** (5 × 5 LED grid), the **AtomS3** (small screen) and the **M5StickC Plus** (bigger screen, buzzer and battery). Where they differ, the step says so.
 
 Allow about an hour of hands-on time, most of it soldering and the first flash, plus a few hours for the print to run.
 
@@ -88,14 +88,14 @@ More detail is in [hardware/wiring.md](../hardware/wiring.md).
 
 ## 4. Flash the firmware and check the first reading
 
-Plug the Grove end into the Atom's Grove port before you flash, so the sensor is there on the first boot.
+Plug the Grove end into your board's Grove port before you flash, so the sensor is there on the first boot.
 
-### Atom Matrix: browser installer
+### Browser installer
 
 The quickest way, with no ESPHome setup.
 
-1. Plug the Atom Matrix into your computer with a USB-C data cable.
-2. Open the [install page](https://timmmnnn.github.io/DabWrong/) in Chrome or Edge and press **Install DabWrong**. Pick the Atom's port and let it erase the device on a first install.
+1. Plug your board into your computer with a USB-C data cable.
+2. Open the [install page](https://timmmnnn.github.io/DabWrong/) in Chrome or Edge, choose your sensor and your board, and press **Install**. Pick the board's port and let it erase the device on a first install.
 3. When it asks for Wi-Fi, pick your network and enter the password.
 
 If no port shows up, or the page never asks for Wi-Fi, [browser install](web-install.md) has the fixes, including the **DabWrong** hotspot.
@@ -136,9 +136,7 @@ api:
 
 The repo's files still ask for the secrets `wifi_ssid`, `wifi_password` and `dab_api_key`, so they need to exist in your secrets, even though the `api:` section here uses your device's own key. Anything you add below, such as the sensor chip tool from [lowering a DCI sensor's gain](dci-gain-change.md), goes on top of the repo's firmware. To try a branch, set `ref:` to it, install, then set it back.
 
-### AtomS3
-
-The browser installer is for the Atom Matrix only, so the AtomS3 is flashed from ESPHome.
+### AtomS3 with your own ESPHome
 
 1. Put [firmware/dabwrong-atoms3.yaml](../firmware/dabwrong-atoms3.yaml), [firmware/dabwrong.yaml](../firmware/dabwrong.yaml) **and** [firmware/dabwrong_logic.h](../firmware/dabwrong_logic.h) side by side in your ESPHome folder, since the AtomS3 file builds on the other two.
 2. Add the same three secrets as above.
@@ -148,9 +146,9 @@ The browser installer is for the Atom Matrix only, so the AtomS3 is flashed from
    esphome run firmware/dabwrong-atoms3.yaml
    ```
 
-### M5StickC Plus
+### M5StickC Plus with your own ESPHome
 
-Once a release includes it, the install page has its own **Install on StickC Plus** button: use that one, not the Atom button, because the StickC has the same chip as the Atom Matrix. To build it yourself:
+On the install page, check that you've chosen the M5StickC Plus and not the Atom Matrix, because they have the same chip and the page can't catch a wrong pick. To build it yourself:
 
 1. Put [firmware/dabwrong-stickc-plus.yaml](../firmware/dabwrong-stickc-plus.yaml), [firmware/dabwrong.yaml](../firmware/dabwrong.yaml) **and** [firmware/dabwrong_logic.h](../firmware/dabwrong_logic.h) side by side in your ESPHome folder.
 2. Add the same three secrets as above.

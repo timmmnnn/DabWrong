@@ -1,16 +1,17 @@
 # Product renders
 
-Every image on the main README is made from the files in this folder and the real housing source in [`hardware/housing/dabwrong_shell.scad`](../../hardware/housing/dabwrong_shell.scad). Change the shell, run the script, and the renders follow.
+Every image on the main README is made from the files in this folder and the real housing files in [`hardware/housing/dabwrong_shell.scad`](../../hardware/housing/dabwrong_shell.scad). Change the shell, run the script, and the renders follow.
 
 | Script | Makes |
 | --- | --- |
+| `family/family.py`, `family/trace.cpp` | Hero, board line-up and social preview with all three boards. Its own small renderer, so it needs only a C++ compiler, Pillow and numpy |
 | `export.scad` | Shell, lid, hood and a stand-in sensor in their assembled pose |
 | `scene.py` | Shared Blender scene: materials, the Atom Matrix and its 5 × 5 LED grid, lights, camera |
-| `hero.py` | Hero, LED state, colourway and exploded renders |
+| `hero.py` | LED state, colourway and exploded renders |
 | `rig.py` | The device under a rig and quartz banger |
 | `stickc.py` | The M5StickC Plus in its printed stand under a banger, from the stand's committed print files |
 | `bloom.py` | LED glow, from a separate LED-only render pass |
-| `finalize.py` | Crops, cards, labels and the social preview |
+| `finalize.py` | Crops, cards and labels |
 | `compose.py` | Phone mockup: lock screen alert and Home Assistant dashboard |
 | `diagram.py` | How it works diagram |
 | `atoms3_screens.py` | AtomS3 screen states and layouts, drawn like the display code in `firmware/dabwrong-atoms3.yaml` |
@@ -19,10 +20,10 @@ Every image on the main README is made from the files in this folder and the rea
 
 ## Run it
 
-You need OpenSCAD, Python 3.11 and these packages:
+You need OpenSCAD, a C++ compiler, Python 3.11 and these packages:
 
 ```bash
-pip install bpy cairosvg pillow numpy
+pip install bpy pillow numpy
 ```
 
 Then, from the repo root:

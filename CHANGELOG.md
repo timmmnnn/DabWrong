@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Install page: two dropdowns, sensor and board, in place of a button per board. The page shows the firmware that fits, says so when there isn't any (the StickC Plus2 and other ESP32 boards), and refuses a board whose chip isn't the one picked. Checked in a browser for every pair; not yet flashed over USB from the new page.
+- README and pictures for every board: the main picture and the social preview now show the Atom Matrix, AtomS3 and M5StickC Plus builds together, and a new Pick your board section compares them and says what has been tried on each. The status badge that still said v0.1 is now the latest release. The build and safety guides name all three boards, and the issue forms list the M5StickC Plus.
 
 ## 0.5.0 (2026-12-24)
 
