@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Install page: two dropdowns, sensor and board, in place of a button per board. The page shows the firmware that fits, says so when there isn't any (the StickC Plus2 and other ESP32 boards), and refuses a board whose chip isn't the one picked. Checked in a browser for every pair; not yet flashed over USB from the new page.
+
 ## 0.5.0 (2026-12-24)
 
 The heat soak coach, a Ready in countdown from the banger's cooling curve, a Household profile for reading things around the house, an automatic sensor reset and new sounds on every board, screen layouts for the M5StickC Plus and the AtomS3, and phone alerts that name the profile. The firmware for all three boards changes in this release.
