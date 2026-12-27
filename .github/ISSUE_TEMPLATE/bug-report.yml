@@ -16,6 +16,7 @@ body:
       options:
         - M5Stack Atom Matrix
         - M5Stack AtomS3
+        - M5StickC Plus
         - Something else (say which below)
     validations:
       required: true
