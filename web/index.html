@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Install DabWrong</title>
-  <meta name="description" content="Flash DabWrong onto an M5Stack Atom Matrix, AtomS3 or M5StickC Plus from your browser. No ESPHome setup needed.">
+  <meta name="description" content="Pick your sensor and board, and flash DabWrong onto an M5Stack Atom Matrix, AtomS3 or M5StickC Plus from your browser. No ESPHome setup needed.">
   <meta property="og:title" content="Install DabWrong">
   <meta property="og:description" content="Flash DabWrong onto an M5Stack Atom or M5StickC Plus from your browser.">
   <meta property="og:image" content="social-preview.png">
@@ -57,7 +57,29 @@
     }
     .install-btn:hover { filter: brightness(1.1); }
     .install-btn:focus-visible { outline: 3px solid var(--matrix-black); outline-offset: 3px; }
-    .board { margin-top: 0; }
+    .pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 18px; }
+    .field { min-width: 0; }
+    .field label { display: block; font-weight: 600; margin-bottom: 6px; }
+    .field select {
+      appearance: none;
+      width: 100%;
+      min-height: 52px;
+      padding: 0 44px 0 14px;
+      border: 1px solid #8A91A0;
+      border-radius: 12px;
+      background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%23121317' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center;
+      color: var(--matrix-black);
+      font: inherit;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+    .field select:hover { border-color: var(--matrix-black); }
+    .field select:focus-visible { outline: 3px solid var(--heat-blue); outline-offset: 2px; }
+    .result { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
+    .result h2 { margin: 0 0 10px; }
+    .result p:last-child { margin-bottom: 0; }
+    esp-web-install-button { display: block; margin-top: 20px; }
+    [hidden] { display: none !important; }
     .note {
       border-left: 4px solid var(--heat-blue);
       padding: 4px 0 4px 16px;
@@ -79,37 +101,40 @@
   </header>
 
   <h1>Install DabWrong from your browser</h1>
-  <p class="lede">Plug in your board, press its Install button, and pick your Wi-Fi. No ESPHome setup needed.</p>
+  <p class="lede">Choose your sensor and your board, and the page gives you the firmware that fits. No ESPHome setup needed.</p>
   <p class="version">Firmware __VERSION__</p>
 
   <div class="card">
-    <h2 class="board">M5Stack Atom Matrix or AtomS3</h2>
-    <p>The page picks the right build for the Atom you plug in.</p>
-    <esp-web-install-button manifest="manifest.json">
-      <button slot="activate" class="install-btn">Install DabWrong</button>
+    <form class="pickers" id="pickers" autocomplete="off">
+      <div class="field">
+        <label for="sensor">Your sensor</label>
+        <select id="sensor"><option value="">Choose a sensor</option></select>
+      </div>
+      <div class="field">
+        <label for="board">Your board</label>
+        <select id="board"><option value="">Choose a board</option></select>
+      </div>
+    </form>
+
+    <div class="result" id="result" aria-live="polite">
+      <h2 id="result-title">Choose both to see your firmware</h2>
+      <div id="result-notes"></div>
+    </div>
+
+    <esp-web-install-button id="install" hidden>
+      <button slot="activate" class="install-btn" id="install-label">Install DabWrong</button>
       <p slot="unsupported">Your browser can't talk to USB devices. Open this page in Chrome or Edge on a computer.</p>
       <p slot="not-allowed">This page has to be opened over https to install. Use the link from the DabWrong README.</p>
     </esp-web-install-button>
+    <noscript><p>The pickers need JavaScript. Turn it on and reload this page.</p></noscript>
   </div>
 
-  <!-- stickc-plus -->
-  <div class="card">
-    <h2 class="board">M5StickC Plus</h2>
-    <p>For the StickC Plus v1 or v1.1 only. It has the same chip as the Atom Matrix, so it has its own button.</p>
-    <esp-web-install-button manifest="manifest-stickc-plus.json">
-      <button slot="activate" class="install-btn">Install on StickC Plus</button>
-      <p slot="unsupported">Your browser can't talk to USB devices. Open this page in Chrome or Edge on a computer.</p>
-      <p slot="not-allowed">This page has to be opened over https to install. Use the link from the DabWrong README.</p>
-    </esp-web-install-button>
-  </div>
-  <!-- /stickc-plus -->
-
-  <p class="note">Needs Chrome or Edge on a Mac, Windows or Linux computer, and a USB-C cable that carries data, not only power. Use the button for your board: the wrong one installs firmware for the wrong pins.</p>
+  <p class="note">Needs Chrome or Edge on a Mac, Windows or Linux computer, and a USB-C cable that carries data, not only power.</p>
 
   <h2>How it goes</h2>
   <ol>
-    <li><strong>Plug your board in</strong> over USB-C. The sensor can be attached or not.</li>
-    <li><strong>Press the Install button for your board</strong> and pick its port in the list that pops up. For a first install, let it erase the device.</li>
+    <li><strong>Choose your sensor and board</strong> above, then plug the board in over USB-C. The sensor can be attached or not.</li>
+    <li><strong>Press Install</strong> and pick the board's port in the list that pops up. For a first install, let it erase the device.</li>
     <li><strong>Pick your Wi-Fi</strong> when the page asks. The firmware takes about a minute to write.</li>
     <li><strong>Add it to Home Assistant.</strong> It shows up as discovered: DabWrong. Then allow it to perform Home Assistant actions (Settings &gt; Devices &amp; services &gt; ESPHome &gt; DabWrong &gt; Configure), so the ready and dunk alerts reach your phone.</li>
     <li><strong>Set your target</strong> and the other settings from Home Assistant. The device remembers them, so it keeps working away from home.</li>
@@ -119,7 +144,7 @@
   <h2>If something's off</h2>
   <p><strong>No port in the list?</strong> Try another cable, then install the USB serial driver for your board from M5Stack's site and reload this page.</p>
   <p><strong>Never asked for Wi-Fi?</strong> The device starts its own hotspot called DabWrong. Join it from your phone and pick your network on the page that opens.</p>
-  <p><strong>Updating?</strong> On firmware newer than 0.2.0, Home Assistant offers each new release as a Firmware update: press Install under Settings &gt; Updates. You can also plug it in and press Install here again. Say no to erasing, and it keeps your Wi-Fi and settings.</p>
+  <p><strong>Updating?</strong> On firmware newer than 0.2.0, Home Assistant offers each new release as a Firmware update: press Install under Settings &gt; Updates. You can also plug it in, choose the same sensor and board, and press Install here again. Say no to erasing, and it keeps your Wi-Fi and settings.</p>
 
   <h2>Already use ESPHome?</h2>
   <p>Build it yourself from <a href="https://github.com/timmmnnn/DabWrong/blob/main/firmware/dabwrong.yaml"><code>firmware/dabwrong.yaml</code></a> (or <code>dabwrong-atoms3.yaml</code>, <code>dabwrong-stickc-plus.yaml</code>) with your own secrets and an API encryption key. This page installs a shared build with no API key, made from <a href="https://github.com/timmmnnn/DabWrong/blob/main/firmware/dabwrong-web.yaml"><code>firmware/dabwrong-web.yaml</code></a> and the other <code>-web.yaml</code> files.</p>
@@ -130,5 +155,126 @@
     <p>A free DIY build, not affiliated with M5Stack or any maker of competitor devices.</p>
   </footer>
 </main>
+<script type="module">
+  // What people can pick, and the firmware for each pair. To add a sensor or a board, add it
+  // to SENSORS or BOARDS, then add a FIRMWARE line for each pair that has a tested build.
+  // A pair with no FIRMWARE line shows "No firmware" and no Install button.
+  const REPO = "https://github.com/timmmnnn/DabWrong/blob/main/";
+
+  const SENSORS = [
+    { id: "bci", name: "GY-906-BCI (to 380 °C)", short: "GY-906-BCI",
+      note: "The BCI runs the same firmware as the DCI. DabWrong has only been tried with a DCI so far." },
+    { id: "dci", name: "GY-906-DCI (to 280 °C)", short: "GY-906-DCI",
+      note: "The DCI stops reading at about 280 °C. For hotter dabs,",
+      link: ["swap in a BCI chip", REPO + "docs/build-guide.md#upgrade-swap-in-a-bci-chip"] },
+  ];
+
+  const BOARDS = [
+    { id: "atom-matrix", name: "M5Stack Atom Matrix", short: "Atom Matrix",
+      note: "Check that it's an Atom Matrix. It has the same chip as the StickC Plus, so the page can't catch a wrong pick." },
+    { id: "atoms3", name: "M5Stack AtomS3", short: "AtomS3",
+      note: "It's for the AtomS3 with a screen, not the AtomS3 Lite. This build hasn't been tried on a real AtomS3 yet." },
+    { id: "stickc-plus", name: "M5StickC Plus (v1 or v1.1)", short: "StickC Plus",
+      note: "Check that it's a StickC Plus and not a Plus2. It has the same chip as the Atom Matrix, so the page can't catch a wrong pick." },
+    { id: "stickc-plus2", name: "M5StickC Plus2", short: "StickC Plus2",
+      none: "The Plus2 has different pins and no power chip, so the StickC Plus firmware won't work on it." },
+    { id: "other", name: "Another ESP32 board", short: "other ESP32 boards",
+      none: "You can build your own with ESPHome. Change the board, pins and display to match yours, starting from",
+      link: ["dabwrong.yaml", REPO + "firmware/dabwrong.yaml"] },
+  ];
+
+  // manifest: written by tools/release/make_manifest.py. chip: picks this board's build out of
+  // it, so a board with a different chip is refused instead of getting another board's build.
+  const FIRMWARE = [
+    { sensors: ["bci", "dci"], board: "atom-matrix", manifest: "manifest.json", chip: "ESP32" },
+    { sensors: ["bci", "dci"], board: "atoms3", manifest: "manifest.json", chip: "ESP32-S3" },
+    { sensors: ["bci", "dci"], board: "stickc-plus", manifest: "manifest-stickc-plus.json", chip: "ESP32" },
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const sensorSelect = $("sensor"), boardSelect = $("board"), install = $("install");
+  let latest = 0;      // ignores an answer for a pair that's no longer picked
+  let blobUrl = null;
+
+  for (const [select, items] of [[sensorSelect, SENSORS], [boardSelect, BOARDS]]) {
+    for (const { id, name } of items) select.add(new Option(name, id));
+  }
+
+  // Each note is { text, link }, with the link, if any, ending the sentence
+  function show(title, notes = []) {
+    $("result-title").textContent = title;
+    $("result-notes").replaceChildren(...notes.filter((n) => n.text).map(({ text, link }) => {
+      const p = document.createElement("p");
+      p.textContent = text;
+      if (link) {
+        const a = document.createElement("a");
+        [a.textContent, a.href] = link;
+        p.append(" ", a, ".");
+      }
+      return p;
+    }));
+  }
+
+  // A manifest with only the picked board's build, or null when the release has none
+  async function boardManifest({ manifest, chip }) {
+    const url = new URL(manifest, document.baseURI);
+    const response = await fetch(url);
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`${manifest}: ${response.status}`);
+    const full = await response.json();
+    const builds = full.builds.filter((b) => b.chipFamily === chip).map((b) => ({
+      ...b,
+      parts: b.parts.map((part) => ({ ...part, path: new URL(part.path, url).href })),
+    }));
+    return builds.length ? { ...full, builds } : null;
+  }
+
+  async function update() {
+    const turn = ++latest;
+    install.hidden = true;
+    install.removeAttribute("manifest");
+    const sensor = SENSORS.find((s) => s.id === sensorSelect.value);
+    const board = BOARDS.find((b) => b.id === boardSelect.value);
+
+    if (board?.none) {
+      show(`No firmware for ${/^other/.test(board.short) ? board.short : `the ${board.short}`}`, [{ text: board.none, link: board.link }]);
+      return;
+    }
+    if (!sensor || !board) {
+      show(sensor ? "Now choose your board" : board ? "Now choose your sensor" : "Choose both to see your firmware");
+      return;
+    }
+    const pair = `${sensor.short} on ${board.short}`;
+    const firmware = FIRMWARE.find((f) => f.board === board.id && f.sensors.includes(sensor.id));
+    if (!firmware) {
+      show(`No firmware for ${pair} yet`, [{ text: "Pick another board or sensor to see what's ready." }]);
+      return;
+    }
+
+    show(pair, [{ text: "Getting the firmware details." }]);
+    let manifest;
+    try {
+      manifest = await boardManifest(firmware);
+    } catch {
+      if (turn === latest) show("Couldn't load the firmware", [{ text: "Check your connection and reload this page." }]);
+      return;
+    }
+    if (turn !== latest) return;
+    if (!manifest) {
+      show(`No firmware for ${pair} yet`, [{ text: "The latest release doesn't include a build for this board." }]);
+      return;
+    }
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    blobUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" }));
+    install.setAttribute("manifest", blobUrl);
+    $("install-label").textContent = `Install on ${board.short}`;
+    show(`${pair}: firmware ${manifest.version}`, [{ text: board.note }, { text: sensor.note, link: sensor.link }]);
+    install.hidden = false;
+  }
+
+  $("pickers").addEventListener("change", update);
+  $("pickers").addEventListener("submit", (event) => event.preventDefault());
+  window.addEventListener("pageshow", update);   // also after Back, when the browser refills the pickers
+</script>
 </body>
 </html>

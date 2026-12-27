@@ -1,17 +1,17 @@
 # Browser install
 
-The [install page](https://timmmnnn.github.io/DabWrong/) flashes DabWrong onto an M5Stack Atom Matrix straight from your browser, using [ESP Web Tools](https://esphome.github.io/esp-web-tools/). You don't need ESPHome, Python or any secrets.
+The [install page](https://timmmnnn.github.io/DabWrong/) flashes DabWrong onto an M5Stack Atom Matrix, AtomS3 or M5StickC Plus straight from your browser, using [ESP Web Tools](https://esphome.github.io/esp-web-tools/). You don't need ESPHome, Python or any secrets.
 
 ## What you need
 
 - Chrome or Edge on a Mac, Windows or Linux computer. Phones and Safari or Firefox can't reach USB devices from a web page.
 - A USB-C cable that carries data.
-- If no port shows up, the USB serial driver for the Atom from M5Stack's site.
+- If no port shows up, the USB serial driver for your board from M5Stack's site.
 
 ## Install
 
-1. Plug in the Atom Matrix and open the install page.
-2. Press **Install DabWrong** and pick the Atom's port. For a first install, let it erase the device.
+1. Plug in your board, open the install page, and choose your sensor and your board. The page shows the firmware that fits, or says there isn't one.
+2. Press **Install** and pick the board's port. For a first install, let it erase the device.
 3. When it's written, the page asks for your Wi-Fi over USB (Improv serial). Pick your network and enter the password.
 4. Home Assistant discovers **DabWrong**. Add it, then allow it to perform Home Assistant actions (Settings > Devices & services > ESPHome > DabWrong > Configure). Carry on with [step 5 of the build guide](build-guide.md#5-add-it-to-home-assistant).
 
@@ -21,17 +21,17 @@ If the page never asks for Wi-Fi, or you move the device to another network, it 
 
 A device installed from this page checks for a new GitHub release every 6 hours. When there is one, Home Assistant shows it under **Settings > Updates** and on the device's page as **Firmware**. Press **Install** there: the device downloads the new firmware over Wi-Fi, checks it against the MD5 in the release's manifest, restarts and keeps your Wi-Fi and settings. Nothing installs unless you press Install, and you can skip a version or turn the Firmware entity off if you'd rather not be asked.
 
-This needs firmware from a release after 0.2.0, since 0.2.0 doesn't have the update check yet. To get there, or if a device is offline or unhappy, plug it in, open the page and press Install again. Say no to erasing and it keeps your Wi-Fi and settings.
+This needs firmware from a release after 0.2.0, since 0.2.0 doesn't have the update check yet. To get there, or if a device is offline or unhappy, plug it in, open the page, choose the same sensor and board, and press Install again. Say no to erasing and it keeps your Wi-Fi and settings.
 
 The check reads `https://timmmnnn.github.io/DabWrong/manifest.json`. That file is public and the device sends nothing to it beyond an ordinary web request.
 
 ### AtomS3
 
-From 0.3.0, the page also installs the AtomS3 build ([firmware/dabwrong-atoms3-web.yaml](../firmware/dabwrong-atoms3-web.yaml)). ESP Web Tools picks the right file for the board you plug in, and updates work the same way.
+From 0.3.0, the page also installs the AtomS3 build ([firmware/dabwrong-atoms3-web.yaml](../firmware/dabwrong-atoms3-web.yaml)). Choose the AtomS3 on the page; if you plug in a board with a different chip, it stops and installs nothing. Updates work the same way.
 
 ### M5StickC Plus
 
-From 0.4.0, the page has a second button, **Install on StickC Plus**, for [firmware/dabwrong-stickc-plus-web.yaml](../firmware/dabwrong-stickc-plus-web.yaml). It's a separate button because the StickC Plus and the Atom Matrix have the same ESP32 chip, and ESP Web Tools can only tell boards apart by chip. For the same reason it has its own manifest, `manifest-stickc-plus.json`, and a StickC checks that one for updates, so it's never offered the Atom Matrix build. Until a release has StickC files, the page leaves the button out.
+From 0.4.0, the page also installs [firmware/dabwrong-stickc-plus-web.yaml](../firmware/dabwrong-stickc-plus-web.yaml). The StickC Plus and the Atom Matrix have the same ESP32 chip, and ESP Web Tools can only tell boards apart by chip, so check that you've chosen the right one. For the same reason it has its own manifest, `manifest-stickc-plus.json`, and a StickC checks that one for updates, so it's never offered the Atom Matrix build. If a release has no StickC files, the page says so and shows no Install button.
 
 ## How the shared build differs
 
@@ -46,6 +46,10 @@ The page installs [firmware/dabwrong-web.yaml](../firmware/dabwrong-web.yaml), o
 | Updates | from ESPHome, when you install your own build | offered in Home Assistant from each GitHub release |
 
 To add an API key later, build your own copy from `dabwrong.yaml` and install it over Wi-Fi from ESPHome. Your own build doesn't load `prebuilt.yaml`, so it has no Firmware update entity and never checks GitHub: ESPHome updates it as it does any other device.
+
+## Adding a sensor or a board (for maintainers)
+
+The choices are three lists at the bottom of [web/index.html](../web/index.html): `SENSORS`, `BOARDS` and `FIRMWARE`. Add the sensor or board, then one `FIRMWARE` line for each pair that has a tested build, with the manifest it's in and the board's chip. A pair with no line shows "No firmware" and no Install button. New firmware files also need a line in [tools/release/make_manifest.py](../tools/release/make_manifest.py) and in the release workflow. Give a new sensor its own manifest, so devices already out there are never offered firmware for another sensor.
 
 ## Making a release (for maintainers)
 
