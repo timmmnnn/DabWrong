@@ -1,8 +1,8 @@
 # Publishes the browser installer (web/) to GitHub Pages with the firmware from
 # the latest GitHub release, and the manifests (manifest.json, manifest-stickc-plus.json)
 # that devices on the shared firmware read to offer that release as an update in Home Assistant.
-# Runs after "Release firmware" finishes, when web/ or tools/release/ changes on
-# main, or by hand.
+# Runs after "Release firmware" finishes, when web/, tools/release/ or the
+# social preview picture changes on main, or by hand.
 #
 # It runs on main rather than on the release tag, because GitHub Pages only
 # deploys from the default branch unless you change its environment rules.
@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - "web/**"
+      - "docs/images/social-preview.png"
       - "tools/release/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
